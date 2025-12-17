@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import Course, Timetable, Session
+from .models import Course, Timetable, Session, Attendance, Enrollment
 
 User = get_user_model()
 
@@ -72,5 +72,30 @@ class SessionSerializer(serializers.ModelSerializer):
     def get_attendance_count(self, obj):
         """Return count of attendance records for this session"""
         return obj.attendances.count()
+
+
+class ScanAttendanceSerializer(serializers.Serializer):
+    """Serializer for scanning QR code and recording attendance"""
+    qr_code = serializers.CharField(required=True, max_length=500)
+    
+    def validate_qr_code(self, value):
+        """Validate QR code format"""
+        if not value or value.strip() == '':
+            raise serializers.ValidationError("QR code cannot be empty.")
+        return value
+
+
+class AttendanceSerializer(serializers.ModelSerializer):
+    """Serializer for Attendance records"""
+    student_username = serializers.CharField(source='student.username', read_only=True)
+    student_email = serializers.CharField(source='student.email', read_only=True)
+    course_code = serializers.CharField(source='session.timetable.course.code', read_only=True)
+    course_name = serializers.CharField(source='session.timetable.course.name', read_only=True)
+    session_date = serializers.DateTimeField(source='session.started_at', read_only=True)
+    
+    class Meta:
+        model = Attendance
+        fields = '__all__'
+        read_only_fields = ['scanned_at', 'ip_address']
 
 

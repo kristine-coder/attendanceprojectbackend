@@ -8,10 +8,11 @@ import secrets
 import hmac
 import hashlib
 import uuid
-from .models import Course, Timetable, Session
+from .models import Course, Timetable, Session, Attendance, Enrollment
 from .serializers import (
     UserSerializer, CourseSerializer, TimetableSerializer, 
-    SessionSerializer, StartSessionSerializer
+    SessionSerializer, StartSessionSerializer, ScanAttendanceSerializer,
+    AttendanceSerializer
 )
 
 User = get_user_model()
@@ -177,3 +178,236 @@ def start_session(request):
     # Return created session with full details
     response_serializer = SessionSerializer(session)
     return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def scan_attendance(request):
+    """
+    Scan QR code and record attendance.
+    Validates QR signature, expiration, enrollment, and prevents duplicates.
+    """
+    serializer = ScanAttendanceSerializer(data=request.data)
+    
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    qr_code = serializer.validated_data['qr_code']
+    student = request.user
+    
+    # Check if user is a student
+    if not student.is_student:
+        return Response(
+            {'error': 'Only students can scan attendance.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Parse QR code: session_id:nonce:expires_timestamp:signature
+    try:
+        parts = qr_code.split(':')
+        if len(parts) != 4:
+            return Response(
+                {'error': 'Invalid QR code format.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        session_id = int(parts[0])
+        nonce = parts[1]
+        expires_timestamp = parts[2]
+        provided_signature = parts[3]
+        
+    except (ValueError, IndexError):
+        return Response(
+            {'error': 'Invalid QR code format.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Fetch session from database
+    try:
+        session = Session.objects.select_related(
+            'timetable',
+            'timetable__course'
+        ).get(id=session_id)
+    except Session.DoesNotExist:
+        return Response(
+            {'error': 'Session not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Check if session is active
+    if not session.is_active:
+        return Response(
+            {'error': 'This session is no longer active.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Check if QR code has expired
+    from datetime import datetime
+    try:
+        expires_dt = datetime.fromtimestamp(int(expires_timestamp), tz=timezone.get_current_timezone())
+    except (ValueError, OSError):
+        return Response(
+            {'error': 'Invalid expiration timestamp.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    if timezone.now() > expires_dt:
+        return Response(
+            {'error': 'QR code has expired.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Verify HMAC signature
+    expected_signature = compute_sig(
+        session_id=session.id,
+        nonce=nonce,
+        expires_at=expires_dt,
+        qr_secret=session.qr_secret
+    )
+    
+    if provided_signature != expected_signature:
+        return Response(
+            {'error': 'Invalid QR code signature. QR code may be tampered.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Check if student is enrolled in the course
+    course = session.timetable.course
+    is_enrolled = Enrollment.objects.filter(
+        student=student,
+        course=course
+    ).exists()
+    
+    if not is_enrolled:
+        return Response(
+            {'error': f'You are not enrolled in {course.code}.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Check for duplicate attendance
+    existing_attendance = Attendance.objects.filter(
+        student=student,
+        session=session
+    ).first()
+    
+    if existing_attendance:
+        return Response(
+            {
+                'error': 'You have already marked attendance for this session.',
+                'attendance': AttendanceSerializer(existing_attendance).data
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Get client IP address (optional)
+    ip_address = request.META.get('REMOTE_ADDR', None)
+    
+    # Record attendance
+    attendance = Attendance.objects.create(
+        student=student,
+        session=session,
+        ip_address=ip_address
+    )
+    
+    return Response(
+        {
+            'success': True,
+            'message': 'Attendance recorded successfully.',
+            'attendance': AttendanceSerializer(attendance).data
+        },
+        status=status.HTTP_201_CREATED
+    )
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def attendance_history(request):
+    """
+    Get attendance history for the authenticated user.
+    Supports filtering by course_id and date range.
+    
+    Query Parameters:
+    - course_id: Filter by specific course (optional)
+    - start_date: Filter by start date YYYY-MM-DD (optional)
+    - end_date: Filter by end date YYYY-MM-DD (optional)
+    """
+    user = request.user
+    
+    # Get base queryset
+    if user.is_student:
+        # Students see their own attendance
+        queryset = Attendance.objects.filter(student=user).select_related(
+            'session',
+            'session__timetable',
+            'session__timetable__course'
+        )
+    elif user.is_professor:
+        # Professors see attendance for their courses
+        queryset = Attendance.objects.filter(
+            session__timetable__course__professor=user
+        ).select_related(
+            'student',
+            'session',
+            'session__timetable',
+            'session__timetable__course'
+        )
+    else:
+        # Admin or other users see all
+        queryset = Attendance.objects.all().select_related(
+            'student',
+            'session',
+            'session__timetable',
+            'session__timetable__course'
+        )
+    
+    # Filter by course_id if provided
+    course_id = request.query_params.get('course_id', None)
+    if course_id:
+        queryset = queryset.filter(session__timetable__course_id=course_id)
+    
+    # Filter by date range if provided
+    start_date = request.query_params.get('start_date', None)
+    if start_date:
+        queryset = queryset.filter(scanned_at__date__gte=start_date)
+    
+    end_date = request.query_params.get('end_date', None)
+    if end_date:
+        queryset = queryset.filter(scanned_at__date__lte=end_date)
+    
+    # Serialize and return
+    serializer = AttendanceSerializer(queryset, many=True)
+    
+    return Response({
+        'count': queryset.count(),
+        'results': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def my_timetables(request):
+    """
+    Get timetables (schedule) for the authenticated professor.
+    Shows their courses and schedule so they can start sessions.
+    """
+    user = request.user
+    
+    # Only professors can access this
+    if not user.is_professor:
+        return Response(
+            {'error': 'Only professors can access this endpoint.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get all timetables for courses taught by this professor
+    timetables = Timetable.objects.filter(
+        course__professor=user
+    ).select_related('course').order_by('day_of_week', 'start_time')
+    
+    # Serialize the data
+    serializer = TimetableSerializer(timetables, many=True)
+    
+    return Response({
+        'count': timetables.count(),
+        'timetables': serializer.data
+    }, status=status.HTTP_200_OK)

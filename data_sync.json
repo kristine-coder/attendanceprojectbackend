@@ -1,0 +1,161 @@
+[
+{
+  "model": "core.user",
+  "pk": 2,
+  "fields": {
+    "password": "pbkdf2_sha256$1000000$GRA79ydTnR6s7rE4VIN3Ic$8idFTNHYLQGPxexye1+zyxz/vGNMR5mtLQF1/IajY+c=",
+    "last_login": "2025-12-16T21:27:16.861Z",
+    "is_superuser": true,
+    "username": "root",
+    "first_name": "",
+    "last_name": "",
+    "email": "",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2025-11-18T19:21:59.008Z",
+    "is_student": false,
+    "is_professor": false,
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "core.user",
+  "pk": 3,
+  "fields": {
+    "password": "pbkdf2_sha256$1000000$WAZFdaonUCedGjtQ2gXmpM$dspZZdVrPpkqr5FSnk8uni1JoS5ZbRPBM5yODXXeED4=",
+    "last_login": null,
+    "is_superuser": false,
+    "username": "l.nefaridze@gmail.com",
+    "first_name": "",
+    "last_name": "",
+    "email": "",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2025-11-18T19:29:45.569Z",
+    "is_student": true,
+    "is_professor": false,
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "core.user",
+  "pk": 5,
+  "fields": {
+    "password": "pbkdf2_sha256$1000000$WS7WOzHgT6Hbu3dMfB2xeO$a9r2jNbOWNGvgIOFofE7WL6FW5rAFuvwkiuml5pFlaQ=",
+    "last_login": null,
+    "is_superuser": false,
+    "username": "test_user_895436",
+    "first_name": "",
+    "last_name": "",
+    "email": "test_895436@example.com",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2025-12-16T20:35:02.504Z",
+    "is_student": true,
+    "is_professor": false,
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "core.user",
+  "pk": 6,
+  "fields": {
+    "password": "pbkdf2_sha256$1000000$Xmeunj1Gto5nBd2505YH9n$2ZS9q+w6LZ5w5BqPh3ky0K+VKAT6Oe0+x3yrEtYQxVU=",
+    "last_login": "2025-12-16T21:29:32.316Z",
+    "is_superuser": false,
+    "username": "professor",
+    "first_name": "",
+    "last_name": "",
+    "email": "",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2025-12-16T21:05:37.596Z",
+    "is_student": false,
+    "is_professor": true,
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "core.course",
+  "pk": 3,
+  "fields": {
+    "name": "Introduction to Programming",
+    "code": "CS101",
+    "professor": 6,
+    "created_at": "2025-12-16T21:06:49.353Z",
+    "updated_at": "2025-12-16T21:06:49.353Z"
+  }
+},
+{
+  "model": "core.course",
+  "pk": 4,
+  "fields": {
+    "name": "Introductory Statistics",
+    "code": "STAT101",
+    "professor": 6,
+    "created_at": "2025-12-16T21:08:16.684Z",
+    "updated_at": "2025-12-16T21:08:16.684Z"
+  }
+},
+{
+  "model": "core.enrollment",
+  "pk": 2,
+  "fields": {
+    "student": 3,
+    "course": 4,
+    "enrolled_at": "2025-12-16T21:11:13.267Z"
+  }
+},
+{
+  "model": "core.enrollment",
+  "pk": 3,
+  "fields": {
+    "student": 3,
+    "course": 3,
+    "enrolled_at": "2025-12-16T21:11:31.794Z"
+  }
+},
+{
+  "model": "core.timetable",
+  "pk": 3,
+  "fields": {
+    "course": 3,
+    "day_of_week": "MON",
+    "start_time": "12:00:00",
+    "end_time": "14:00:00",
+    "room": "304",
+    "created_at": "2025-12-16T21:08:47.960Z",
+    "updated_at": "2025-12-16T21:08:47.960Z"
+  }
+},
+{
+  "model": "core.timetable",
+  "pk": 4,
+  "fields": {
+    "course": 4,
+    "day_of_week": "TUE",
+    "start_time": "15:00:00",
+    "end_time": "18:00:00",
+    "room": "512",
+    "created_at": "2025-12-16T21:09:04.643Z",
+    "updated_at": "2025-12-16T21:09:04.643Z"
+  }
+},
+{
+  "model": "core.session",
+  "pk": 3,
+  "fields": {
+    "timetable": 3,
+    "qr_code": "3:X1MHQdXj0YNbgVyJ3CBMk4z4fWmATN61RAdr-sOiDak:1765927772:a4dbf158303188d8cb450b5b6beb8a4342ffa8bd016cbecddff7cfc75cb776b1",
+    "qr_secret": "Nm4vi3WZTUFB675AUiQWOCpIAoS_L7l18UItrdsNuI0",
+    "nonce": "X1MHQdXj0YNbgVyJ3CBMk4z4fWmATN61RAdr-sOiDak",
+    "started_at": "2025-12-16T21:29:32.365Z",
+    "is_active": true,
+    "expires_at": "2025-12-16T23:29:32.365Z"
+  }
+}
+]

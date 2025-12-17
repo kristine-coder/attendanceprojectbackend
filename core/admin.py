@@ -1,10 +1,14 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from .models import User, Course, Enrollment, Timetable, Session, Attendance
 
 
 # Custom User Admin
 class UserAdmin(BaseUserAdmin):
+    form = UserChangeForm
+    add_form = UserCreationForm
+    
     # Fields to display in the user list
     list_display = ['username', 'email', 'is_student', 'is_professor', 'is_staff']
     list_filter = ['is_student', 'is_professor', 'is_staff']

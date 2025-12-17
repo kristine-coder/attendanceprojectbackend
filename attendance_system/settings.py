@@ -27,7 +27,7 @@ SECRET_KEY = 'django-insecure-+k=4o_1s3(-te91ywx2^5avw)pa9d0msx+5vy7g&6&*!-k$2zn
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']  # Or specify your work computer's IP for better security
 
 
 # Application definition
@@ -41,12 +41,15 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',  # For logout functionality
+    'corsheaders',  # For HTML testing
     'core',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',  # CORS headers for HTML testing
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -76,17 +79,13 @@ WSGI_APPLICATION = 'attendance_system.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
-# Use environment variables for database configuration to support remote connections
-# On the host computer (where MySQL runs): Set DB_HOST=127.0.0.1 or leave unset
-# On the remote computer: Set DB_HOST=<host_computer_ip_address>
-
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': os.environ.get('DB_NAME', 'attendance_db'),
         'USER': os.environ.get('DB_USER', 'root'),
-        'PASSWORD': os.environ.get('DB_PASSWORD', '1'),
-        'HOST': os.environ.get('DB_HOST', '192.168.56.1'),  # host computer's IP for remote access
+        'PASSWORD': os.environ.get('DB_PASSWORD', 'admin123'),
+        'HOST': os.environ.get('DB_HOST', '127.0.0.1'),  # host computer's IP for remote access
         'PORT': os.environ.get('DB_PORT', '3306'),
     }
 }
@@ -166,3 +165,7 @@ SIMPLE_JWT = {
     'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
     'TOKEN_TYPE_CLAIM': 'token_type',
 }
+
+# CORS Settings (for HTML testing and frontend development)
+CORS_ALLOW_ALL_ORIGINS = True  # For development only - restrict in production!
+CORS_ALLOW_CREDENTIALS = True

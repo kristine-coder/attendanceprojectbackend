@@ -4,3 +4,8 @@ __pycache__/
 .env
 .idea/
 .vscode/
+*.md
+*.html
+db.sqlite3
+attendance_system/venv/
+attendance_system/attendance_system/db.sqlite3

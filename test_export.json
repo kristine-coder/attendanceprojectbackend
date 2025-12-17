@@ -1,0 +1,121 @@
+[
+  {
+    "model": "core.user",
+    "pk": 1,
+    "fields": {
+      "password": "pbkdf2_sha256$1000000$EcSV3O2g67KNj7kMzvBaEQ$n3rvKTLmZNgavQaTMh+Wp/NKx3pNPq4yN/jvb4atUFQ=",
+      "last_login": null,
+      "is_superuser": false,
+      "username": "luka",
+      "first_name": "",
+      "last_name": "",
+      "email": "",
+      "is_staff": false,
+      "is_active": true,
+      "date_joined": "2025-11-02T00:26:07.935Z",
+      "is_student": false,
+      "is_professor": true,
+      "groups": [],
+      "user_permissions": []
+    }
+  },
+  {
+    "model": "core.user",
+    "pk": 2,
+    "fields": {
+      "password": "pbkdf2_sha256$1000000$GRA79ydTnR6s7rE4VIN3Ic$8idFTNHYLQGPxexye1+zyxz/vGNMR5mtLQF1/IajY+c=",
+      "last_login": "2025-11-27T13:29:31.399Z",
+      "is_superuser": true,
+      "username": "root",
+      "first_name": "",
+      "last_name": "",
+      "email": "",
+      "is_staff": true,
+      "is_active": true,
+      "date_joined": "2025-11-18T19:21:59.008Z",
+      "is_student": false,
+      "is_professor": false,
+      "groups": [],
+      "user_permissions": []
+    }
+  },
+  {
+    "model": "core.user",
+    "pk": 3,
+    "fields": {
+      "password": "pbkdf2_sha256$1000000$L7gDNp66UpmlXpn0XZHLsZ$stRhmLpJS/g6LZfheeDmS0g7yvoAy0ZUlTP3jK/SAPA=",
+      "last_login": null,
+      "is_superuser": false,
+      "username": "l.nefaridze@gmail.com",
+      "first_name": "",
+      "last_name": "",
+      "email": "",
+      "is_staff": false,
+      "is_active": true,
+      "date_joined": "2025-11-18T19:29:45.569Z",
+      "is_student": true,
+      "is_professor": false,
+      "groups": [],
+      "user_permissions": []
+    }
+  },
+  {
+    "model": "core.course",
+    "pk": 1,
+    "fields": {
+      "name": "Introduction to Programming",
+      "code": "CS101",
+      "professor": 1,
+      "created_at": "2025-11-18T19:20:01.945Z",
+      "updated_at": "2025-11-18T19:20:02.151Z"
+    }
+  },
+  {
+    "model": "core.enrollment",
+    "pk": 1,
+    "fields": {
+      "student": 3,
+      "course": 1,
+      "enrolled_at": "2025-11-18T19:30:18.931Z"
+    }
+  },
+  {
+    "model": "core.timetable",
+    "pk": 1,
+    "fields": {
+      "course": 1,
+      "day_of_week": "MON",
+      "start_time": "12:00:00",
+      "end_time": "14:00:00",
+      "room": "304",
+      "created_at": "2025-11-18T19:26:08.765Z",
+      "updated_at": "2025-11-18T19:26:08.765Z"
+    }
+  },
+  {
+    "model": "core.session",
+    "pk": 2,
+    "fields": {
+      "timetable": 1,
+      "qr_code": "1:1764131835:8adddcc1a43d1b4ced1cf5d473b3956ba72d729614443746d213fec84f1b5904",
+      "qr_secret": "5Nm13kwW26Dqs6NLhK2ZxgPs5vgc2KiyQyFkjaWfYzY",
+      "nonce": null,
+      "started_at": "2025-11-26T04:37:15.850Z",
+      "is_active": true,
+      "expires_at": "2025-11-26T06:37:15.848Z"
+    }
+  },
+  {
+    "model": "core.session",
+    "pk": 1,
+    "fields": {
+      "timetable": 1,
+      "qr_code": "",
+      "qr_secret": "",
+      "nonce": null,
+      "started_at": "2025-11-18T19:27:43.525Z",
+      "is_active": true,
+      "expires_at": "2025-11-24T20:35:15Z"
+    }
+  }
+]
