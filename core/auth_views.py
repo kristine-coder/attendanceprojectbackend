@@ -25,8 +25,9 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         # Add user information to the response
         data['user'] = {
             'id': self.user.id,
-            'username': self.user.username,
             'email': self.user.email,
+            'first_name': self.user.first_name,
+            'last_name': self.user.last_name,
             'is_student': self.user.is_student,
             'is_professor': self.user.is_professor,
             'is_staff': self.user.is_staff,
@@ -50,38 +51,33 @@ def register(request):
     
     Request body:
     {
-        "username": "john_doe",
         "email": "john@example.com",
+        "first_name": "John",
+        "last_name": "Doe",
         "password": "SecurePassword123",
         "password_confirm": "SecurePassword123",
         "is_student": true,
         "is_professor": false
     }
     """
-    username = request.data.get('username')
     email = request.data.get('email')
+    first_name = request.data.get('first_name')
+    last_name = request.data.get('last_name')
     password = request.data.get('password')
     password_confirm = request.data.get('password_confirm')
     is_student = request.data.get('is_student', False)
     is_professor = request.data.get('is_professor', False)
     
     # Validation
-    if not username or not email or not password:
+    if not email or not first_name or not last_name or not password:
         return Response(
-            {'error': 'Username, email, and password are required.'},
+            {'error': 'Email, first name, last name, and password are required.'},
             status=status.HTTP_400_BAD_REQUEST
         )
     
     if password != password_confirm:
         return Response(
             {'error': 'Passwords do not match.'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    
-    # Check if username already exists
-    if User.objects.filter(username=username).exists():
-        return Response(
-            {'error': 'Username already exists.'},
             status=status.HTTP_400_BAD_REQUEST
         )
     
@@ -103,8 +99,9 @@ def register(request):
     
     # Create user
     user = User.objects.create_user(
-        username=username,
         email=email,
+        first_name=first_name,
+        last_name=last_name,
         password=password,
         is_student=is_student,
         is_professor=is_professor

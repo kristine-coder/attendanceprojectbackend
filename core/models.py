@@ -1,10 +1,50 @@
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
 
+class UserManager(BaseUserManager):
+    """Custom user manager for email-based authentication"""
+    
+    def create_user(self, email, password=None, **extra_fields):
+        """Create and return a regular user with an email and password"""
+        if not email:
+            raise ValueError('The Email field must be set')
+        
+        email = self.normalize_email(email)
+        user = self.model(email=email, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+    
+    def create_superuser(self, email, password=None, **extra_fields):
+        """Create and return a superuser with an email and password"""
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        extra_fields.setdefault('is_active', True)
+        
+        if extra_fields.get('is_staff') is not True:
+            raise ValueError('Superuser must have is_staff=True.')
+        if extra_fields.get('is_superuser') is not True:
+            raise ValueError('Superuser must have is_superuser=True.')
+        
+        return self.create_user(email, password, **extra_fields)
+
+
 class User(AbstractUser):
+    # Make username optional and email required/unique
+    username = None
+    email = models.EmailField('email address', unique=True)
+    first_name = models.CharField('first name', max_length=150)
+    last_name = models.CharField('last name', max_length=150)
+    
     is_student = models.BooleanField(default=False)
     is_professor = models.BooleanField(default=False)
+
+    # Set email as the unique identifier
+    USERNAME_FIELD = 'email'
+    REQUIRED_FIELDS = ['first_name', 'last_name']
+    
+    objects = UserManager()
 
     # Add these two lines to fix the clash:
     groups = models.ManyToManyField(
@@ -23,7 +63,15 @@ class User(AbstractUser):
     )
 
     def __str__(self):
-        return self.username
+        return self.email
+    
+    def get_full_name(self):
+        """Return the first_name plus the last_name, with a space in between"""
+        return f"{self.first_name} {self.last_name}".strip()
+    
+    def get_short_name(self):
+        """Return the short name for the user"""
+        return self.first_name
 
 
 class Course(models.Model):
@@ -48,7 +96,7 @@ class Enrollment(models.Model):
         verbose_name_plural = 'Enrollments'
     
     def __str__(self):
-        return f"{self.student.username} - {self.course.code}"
+        return f"{self.student.email} - {self.course.code}"
 
 
 class Timetable(models.Model):
@@ -109,4 +157,4 @@ class Attendance(models.Model):
         ordering = ['-scanned_at']
     
     def __str__(self):
-        return f"{self.student.username} - {self.session.timetable.course.code} - {self.scanned_at.strftime('%Y-%m-%d %H:%M')}"
+        return f"{self.student.email} - {self.session.timetable.course.code} - {self.scanned_at.strftime('%Y-%m-%d %H:%M')}"

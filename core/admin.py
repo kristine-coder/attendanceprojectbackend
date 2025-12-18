@@ -10,22 +10,77 @@ class UserAdmin(BaseUserAdmin):
     add_form = UserCreationForm
     
     # Fields to display in the user list
-    list_display = ['username', 'email', 'is_student', 'is_professor', 'is_staff']
-    list_filter = ['is_student', 'is_professor', 'is_staff']
+    list_display = ['email', 'first_name', 'last_name', 'get_full_name', 'is_student', 'is_professor', 'is_staff', 'is_active']
+    list_filter = ['is_student', 'is_professor', 'is_staff', 'is_active', 'date_joined']
+    search_fields = ['email', 'first_name', 'last_name']
+    ordering = ['email']
+    
+    # Enable editing of these fields directly in the list view
+    list_editable = []  # Can't edit in list view with clickable links, but we'll add actions
+    
+    # Add actions for bulk operations
+    actions = ['activate_users', 'deactivate_users', 'mark_as_student', 'mark_as_professor']
 
-    # Add custom fields to the edit form
-    fieldsets = BaseUserAdmin.fieldsets + (
+    # Override fieldsets completely to avoid usable_password issue
+    fieldsets = (
+        (None, {
+            'fields': ('email', 'password')
+        }),
+        ('Personal info', {
+            'fields': ('first_name', 'last_name'),
+            'description': 'Edit the user\'s personal information'
+        }),
+        ('Role Information', {
+            'fields': ('is_student', 'is_professor'),
+        }),
+        ('Permissions', {
+            'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions'),
+        }),
+        ('Important dates', {
+            'fields': ('last_login', 'date_joined')
+        }),
+    )
+
+    # Override add_fieldsets for creating new users
+    add_fieldsets = (
+        (None, {
+            'classes': ('wide',),
+            'fields': ('email', 'first_name', 'last_name', 'password1', 'password2'),
+        }),
         ('Role Information', {
             'fields': ('is_student', 'is_professor'),
         }),
     )
-
-    # Add custom fields to the "add new user" form
-    add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ('Role Information', {
-            'fields': ('is_student', 'is_professor'),
-        }),
-    )
+    
+    def get_full_name(self, obj):
+        """Display full name in admin list"""
+        return obj.get_full_name()
+    get_full_name.short_description = 'Full Name'
+    
+    # Admin actions
+    def activate_users(self, request, queryset):
+        """Activate selected users"""
+        count = queryset.update(is_active=True)
+        self.message_user(request, f'{count} user(s) activated successfully.')
+    activate_users.short_description = 'Activate selected users'
+    
+    def deactivate_users(self, request, queryset):
+        """Deactivate selected users"""
+        count = queryset.update(is_active=False)
+        self.message_user(request, f'{count} user(s) deactivated successfully.')
+    deactivate_users.short_description = 'Deactivate selected users'
+    
+    def mark_as_student(self, request, queryset):
+        """Mark selected users as students"""
+        count = queryset.update(is_student=True, is_professor=False)
+        self.message_user(request, f'{count} user(s) marked as student(s).')
+    mark_as_student.short_description = 'Mark as Student'
+    
+    def mark_as_professor(self, request, queryset):
+        """Mark selected users as professors"""
+        count = queryset.update(is_professor=True, is_student=False)
+        self.message_user(request, f'{count} user(s) marked as professor(s).')
+    mark_as_professor.short_description = 'Mark as Professor'
 
 
 # Course Admin
@@ -40,7 +95,7 @@ class CourseAdmin(admin.ModelAdmin):
 class EnrollmentAdmin(admin.ModelAdmin):
     list_display = ['student', 'course', 'enrolled_at']
     list_filter = ['course', 'enrolled_at']
-    search_fields = ['student__username', 'course__code', 'course__name']
+    search_fields = ['student__email', 'student__first_name', 'student__last_name', 'course__code', 'course__name']
     readonly_fields = ['enrolled_at']
 
 
@@ -64,7 +119,7 @@ class SessionAdmin(admin.ModelAdmin):
 class AttendanceAdmin(admin.ModelAdmin):
     list_display = ['student', 'session', 'scanned_at', 'ip_address']
     list_filter = ['scanned_at', 'session__timetable__course']
-    search_fields = ['student__username', 'session__timetable__course__code']
+    search_fields = ['student__email', 'student__first_name', 'student__last_name', 'session__timetable__course__code']
     readonly_fields = ['scanned_at']
 
 

@@ -10,9 +10,10 @@ import hashlib
 import uuid
 from .models import Course, Timetable, Session, Attendance, Enrollment
 from .serializers import (
-    UserSerializer, CourseSerializer, TimetableSerializer, 
+    UserSerializer, UpdateUserSerializer, CourseSerializer, TimetableSerializer, 
     SessionSerializer, StartSessionSerializer, ScanAttendanceSerializer,
-    AttendanceSerializer
+    AttendanceSerializer, EnrollmentSerializer, EnrollStudentSerializer,
+    StudentCourseSerializer
 )
 
 User = get_user_model()
@@ -47,9 +48,68 @@ def compute_sig(session_id, nonce, expires_at, qr_secret):
     return signature
 
 class UserViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet for managing users (admin only).
+    
+    List: GET /api/users/
+    Retrieve: GET /api/users/{id}/
+    Update: PUT/PATCH /api/users/{id}/
+    Delete: DELETE /api/users/{id}/
+    """
     queryset = User.objects.all()
     serializer_class = UserSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]
+    
+    def get_serializer_class(self):
+        """Use different serializers for different actions"""
+        if self.action in ['update', 'partial_update']:
+            return UpdateUserSerializer
+        return UserSerializer
+    
+    def get_queryset(self):
+        """
+        Allow filtering by role and search.
+        Query params:
+        - role: 'student' or 'professor'
+        - search: search by email, first_name, or last_name
+        - is_active: filter by active status
+        """
+        queryset = User.objects.all().order_by('-date_joined')
+        
+        # Filter by role
+        role = self.request.query_params.get('role', None)
+        if role == 'student':
+            queryset = queryset.filter(is_student=True)
+        elif role == 'professor':
+            queryset = queryset.filter(is_professor=True)
+        
+        # Filter by active status
+        is_active = self.request.query_params.get('is_active', None)
+        if is_active is not None:
+            is_active_bool = is_active.lower() in ('true', '1', 'yes')
+            queryset = queryset.filter(is_active=is_active_bool)
+        
+        # Search
+        search = self.request.query_params.get('search', None)
+        if search:
+            from django.db.models import Q
+            queryset = queryset.filter(
+                Q(email__icontains=search) |
+                Q(first_name__icontains=search) |
+                Q(last_name__icontains=search)
+            )
+        
+        return queryset
+    
+    def destroy(self, request, *args, **kwargs):
+        """Prevent deletion of superusers"""
+        instance = self.get_object()
+        if instance.is_superuser and not request.user.is_superuser:
+            return Response(
+                {'error': 'You cannot delete a superuser.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        return super().destroy(request, *args, **kwargs)
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -410,4 +470,410 @@ def my_timetables(request):
     return Response({
         'count': timetables.count(),
         'timetables': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def my_courses(request):
+    """
+    Get enrolled courses for the authenticated student.
+    Includes next class info and attendance statistics.
+    """
+    user = request.user
+    
+    # Only students can access this
+    if not user.is_student:
+        return Response(
+            {'error': 'Only students can access this endpoint.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get all courses the student is enrolled in
+    enrollments = Enrollment.objects.filter(student=user).select_related('course', 'course__professor')
+    courses = [enrollment.course for enrollment in enrollments]
+    
+    # Serialize the data with request context for attendance stats
+    serializer = StudentCourseSerializer(courses, many=True, context={'request': request})
+    
+    return Response({
+        'count': len(courses),
+        'courses': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def enroll_in_course(request):
+    """
+    Enroll the authenticated student in a course.
+    
+    Request body:
+    {
+        "course_id": 1
+    }
+    """
+    user = request.user
+    
+    # Only students can enroll
+    if not user.is_student:
+        return Response(
+            {'error': 'Only students can enroll in courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    serializer = EnrollStudentSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    course_id = serializer.validated_data['course_id']
+    
+    try:
+        course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return Response(
+            {'error': 'Course not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Check if already enrolled
+    if Enrollment.objects.filter(student=user, course=course).exists():
+        return Response(
+            {'error': 'You are already enrolled in this course.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Create enrollment
+    enrollment = Enrollment.objects.create(student=user, course=course)
+    
+    return Response({
+        'success': True,
+        'message': f'Successfully enrolled in {course.code} - {course.name}',
+        'enrollment': EnrollmentSerializer(enrollment).data
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['DELETE'])
+@permission_classes([permissions.IsAuthenticated])
+def unenroll_from_course(request, course_id):
+    """
+    Unenroll the authenticated student from a course.
+    """
+    user = request.user
+    
+    # Only students can unenroll
+    if not user.is_student:
+        return Response(
+            {'error': 'Only students can unenroll from courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        enrollment = Enrollment.objects.get(student=user, course_id=course_id)
+    except Enrollment.DoesNotExist:
+        return Response(
+            {'error': 'You are not enrolled in this course.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    course_code = enrollment.course.code
+    course_name = enrollment.course.name
+    enrollment.delete()
+    
+    return Response({
+        'success': True,
+        'message': f'Successfully unenrolled from {course_code} - {course_name}'
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def end_session(request, session_id):
+    """
+    End an active session. Only the professor who owns the course can end it.
+    """
+    user = request.user
+    
+    # Only professors can end sessions
+    if not user.is_professor:
+        return Response(
+            {'error': 'Only professors can end sessions.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        session = Session.objects.select_related(
+            'timetable', 'timetable__course', 'timetable__course__professor'
+        ).get(id=session_id)
+    except Session.DoesNotExist:
+        return Response(
+            {'error': 'Session not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Check if user is the professor of this course
+    if session.timetable.course.professor != user:
+        return Response(
+            {'error': 'You can only end sessions for your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Check if session is already ended
+    if not session.is_active:
+        return Response(
+            {'error': 'This session has already ended.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # End the session
+    session.is_active = False
+    session.save(update_fields=['is_active'])
+    
+    # Get attendance count
+    attendance_count = session.attendances.count()
+    
+    return Response({
+        'success': True,
+        'message': 'Session ended successfully.',
+        'session': SessionSerializer(session).data,
+        'total_attendance': attendance_count
+    }, status=status.HTTP_200_OK)
+
+
+class EnrollmentViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet for managing enrollments (admin functionality).
+    """
+    queryset = Enrollment.objects.all().select_related('student', 'course')
+    serializer_class = EnrollmentSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    
+    def get_queryset(self):
+        """
+        Filter enrollments based on query parameters.
+        - course_id: Filter by course
+        - student_id: Filter by student
+        """
+        queryset = Enrollment.objects.all().select_related('student', 'course', 'course__professor')
+        
+        course_id = self.request.query_params.get('course_id', None)
+        if course_id:
+            queryset = queryset.filter(course_id=course_id)
+        
+        student_id = self.request.query_params.get('student_id', None)
+        if student_id:
+            queryset = queryset.filter(student_id=student_id)
+        
+        return queryset
+    
+    def create(self, request, *args, **kwargs):
+        """Create a new enrollment (admin can enroll any student)"""
+        student_id = request.data.get('student')
+        course_id = request.data.get('course')
+        
+        # Check if enrollment already exists
+        if Enrollment.objects.filter(student_id=student_id, course_id=course_id).exists():
+            return Response(
+                {'error': 'This student is already enrolled in this course.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        return super().create(request, *args, **kwargs)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def session_attendance(request, session_id):
+    """
+    Get all attendance records for a specific session.
+    Only the professor who owns the course can view this.
+    """
+    user = request.user
+    
+    try:
+        session = Session.objects.select_related(
+            'timetable', 'timetable__course', 'timetable__course__professor'
+        ).get(id=session_id)
+    except Session.DoesNotExist:
+        return Response(
+            {'error': 'Session not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Check permission - professor of the course or admin
+    if not user.is_staff and session.timetable.course.professor != user:
+        return Response(
+            {'error': 'You can only view attendance for your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get all attendance for this session
+    attendances = Attendance.objects.filter(session=session).select_related('student')
+    serializer = AttendanceSerializer(attendances, many=True)
+    
+    return Response({
+        'session_id': session.id,
+        'course': {
+            'id': session.timetable.course.id,
+            'code': session.timetable.course.code,
+            'name': session.timetable.course.name,
+        },
+        'started_at': session.started_at,
+        'is_active': session.is_active,
+        'total_attendance': attendances.count(),
+        'attendances': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.AllowAny])
+def available_courses(request):
+    """
+    Get all available courses for enrollment.
+    Public endpoint to browse courses.
+    """
+    courses = Course.objects.all().select_related('professor')
+    
+    # Add enrollment count and basic stats
+    result = []
+    for course in courses:
+        result.append({
+            'id': course.id,
+            'name': course.name,
+            'code': course.code,
+            'professor': course.professor.get_full_name(),
+            'professor_email': course.professor.email,
+            'enrolled_students': course.enrollments.count(),
+            'created_at': course.created_at,
+        })
+    
+    return Response({
+        'count': len(result),
+        'courses': result
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['PUT', 'PATCH'])
+@permission_classes([permissions.IsAuthenticated])
+def update_profile(request):
+    """
+    Update current user's profile (first_name, last_name, email).
+    Users can only update their own profile.
+    
+    Request body:
+    {
+        "first_name": "John",
+        "last_name": "Doe",
+        "email": "newemail@example.com"
+    }
+    """
+    user = request.user
+    
+    # Get data from request
+    first_name = request.data.get('first_name')
+    last_name = request.data.get('last_name')
+    email = request.data.get('email')
+    
+    # Validate email uniqueness if changed
+    if email and email != user.email:
+        if User.objects.filter(email=email).exists():
+            return Response(
+                {'error': 'This email is already in use by another user.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        user.email = email
+    
+    # Update names if provided
+    if first_name:
+        user.first_name = first_name
+    if last_name:
+        user.last_name = last_name
+    
+    user.save()
+    
+    return Response({
+        'message': 'Profile updated successfully.',
+        'user': UserSerializer(user).data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['PUT', 'PATCH'])
+@permission_classes([permissions.IsAuthenticated, permissions.IsAdminUser])
+def admin_update_user(request, user_id):
+    """
+    Admin endpoint to update any user's information.
+    Admins can update email, first_name, last_name, roles, and active status.
+    
+    Request body:
+    {
+        "email": "user@example.com",
+        "first_name": "John",
+        "last_name": "Doe",
+        "is_student": true,
+        "is_professor": false,
+        "is_active": true
+    }
+    """
+    try:
+        user = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'User not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Use the UpdateUserSerializer
+    serializer = UpdateUserSerializer(user, data=request.data, partial=True)
+    
+    if serializer.is_valid():
+        serializer.save()
+        return Response({
+            'message': 'User updated successfully.',
+            'user': UserSerializer(user).data
+        }, status=status.HTTP_200_OK)
+    
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated, permissions.IsAdminUser])
+def list_all_users(request):
+    """
+    Admin endpoint to list all users with filtering options.
+    
+    Query params:
+    - role: 'student' or 'professor'
+    - search: search by email, name
+    - is_active: true/false
+    """
+    queryset = User.objects.all().order_by('-date_joined')
+    
+    # Filter by role
+    role = request.query_params.get('role', None)
+    if role == 'student':
+        queryset = queryset.filter(is_student=True)
+    elif role == 'professor':
+        queryset = queryset.filter(is_professor=True)
+    
+    # Filter by active status
+    is_active = request.query_params.get('is_active', None)
+    if is_active is not None:
+        is_active_bool = is_active.lower() in ('true', '1', 'yes')
+        queryset = queryset.filter(is_active=is_active_bool)
+    
+    # Search
+    search = request.query_params.get('search', None)
+    if search:
+        from django.db.models import Q
+        queryset = queryset.filter(
+            Q(email__icontains=search) |
+            Q(first_name__icontains=search) |
+            Q(last_name__icontains=search)
+        )
+    
+    serializer = UserSerializer(queryset, many=True)
+    
+    return Response({
+        'count': queryset.count(),
+        'users': serializer.data
     }, status=status.HTTP_200_OK)
