@@ -127,6 +127,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATICFILES_DIRS = [
+    BASE_DIR / 'core' / 'static',
+]
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -169,3 +172,6 @@ SIMPLE_JWT = {
 # CORS Settings (for HTML testing and frontend development)
 CORS_ALLOW_ALL_ORIGINS = True  # For development only - restrict in production!
 CORS_ALLOW_CREDENTIALS = True
+
+# Email Generation Settings
+DEFAULT_EMAIL_DOMAIN = '@gmail.com'  # Change this to your desired email domain

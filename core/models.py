@@ -78,6 +78,8 @@ class Course(models.Model):
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=20, unique=True)
     professor = models.ForeignKey(User, on_delete=models.CASCADE, related_name='courses')
+    semester_start_date = models.DateField(null=True, blank=True, help_text='Start date of the semester')
+    semester_end_date = models.DateField(null=True, blank=True, help_text='End date of the semester')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -130,18 +132,40 @@ class Timetable(models.Model):
 class Session(models.Model):
     """QR session for attendance"""
     timetable = models.ForeignKey(Timetable, on_delete=models.CASCADE, related_name='sessions')
-    qr_code = models.CharField(max_length=255, unique=True)  # HMAC-signed QR code
-    qr_secret = models.CharField(max_length=255)  # Secret used for HMAC signing
+    scheduled_date = models.DateField(null=True, blank=True, help_text='The date this session is scheduled for')
+    qr_code = models.CharField(max_length=255, unique=True, null=True, blank=True)  # HMAC-signed QR code
+    qr_secret = models.CharField(max_length=255, blank=True, null=True)  # Secret used for HMAC signing
     nonce = models.CharField(max_length=255, blank=True, null=True)  # Random nonce for security
     started_at = models.DateTimeField(auto_now_add=True)
-    is_active = models.BooleanField(default=True)
-    expires_at = models.DateTimeField()  # When the QR code expires
+    is_active = models.BooleanField(default=False)  # Default to False for scheduled sessions
+    expires_at = models.DateTimeField(null=True, blank=True)  # When the QR code expires
+    is_started = models.BooleanField(default=False, help_text='Whether this session has been manually started by professor')
     
     class Meta:
         ordering = ['-started_at']
     
     def __str__(self):
         return f"Session {self.id} - {self.timetable.course.code} - {self.started_at.strftime('%Y-%m-%d %H:%M')}"
+    
+    def check_and_expire_if_needed(self):
+        """
+        Check if session should be automatically expired based on expires_at timestamp.
+        Returns True if session is still active, False if it was expired.
+        """
+        from django.utils import timezone
+        
+        if not self.is_active:
+            return False
+        
+        now = timezone.now()
+        
+        # If current time has passed the expiration time, expire the session
+        if now > self.expires_at:
+            self.is_active = False
+            self.save(update_fields=['is_active'])
+            return False
+        
+        return True
 
 
 class Attendance(models.Model):

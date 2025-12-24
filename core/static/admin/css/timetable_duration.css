@@ -1,0 +1,101 @@
+/**
+ * Timetable Duration Selector Styles
+ */
+
+/* Duration selector styling */
+.duration-selector {
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    height: auto;
+    min-height: 40px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background-color: #fff !important;
+    color: #333 !important;
+    cursor: pointer;
+    min-width: 150px;
+    font-weight: 500;
+    vertical-align: middle;
+}
+
+.duration-selector:focus {
+    outline: none;
+    border-color: #417690;
+    box-shadow: 0 0 0 2px rgba(65, 118, 144, 0.1);
+}
+
+.duration-selector option {
+    background-color: #fff !important;
+    color: #333 !important;
+    padding: 10px;
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+/* End time display styling */
+.end-time-display {
+    margin-top: 15px;
+    padding: 12px 15px;
+    background: linear-gradient(135deg, #f0f8ff 0%, #e6f3ff 100%);
+    border-left: 4px solid #417690;
+    border-radius: 4px;
+    font-size: 14px;
+    display: inline-block;
+    min-width: 200px;
+}
+
+.end-time-display strong {
+    color: #333;
+    margin-right: 8px;
+}
+
+#end-time-value {
+    color: #417690;
+    font-size: 18px;
+    font-weight: 600;
+    font-family: 'Courier New', monospace;
+    transition: all 0.3s ease;
+}
+
+#end-time-value.calculated {
+    transform: scale(1.05);
+    color: #28a745;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .end-time-display {
+        display: block;
+        width: 100%;
+    }
+}
+
+/* Form field spacing */
+.field-duration_hours {
+    margin-bottom: 10px;
+}
+
+/* Time input styling */
+.start-time-input {
+    padding: 8px 12px;
+    font-size: 14px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    min-width: 150px;
+}
+
+.start-time-input:focus {
+    outline: none;
+    border-color: #417690;
+    box-shadow: 0 0 0 2px rgba(65, 118, 144, 0.1);
+}
+
+/* Help text styling */
+.field-duration_hours .help {
+    display: block;
+    margin-top: 5px;
+    color: #666;
+    font-size: 12px;
+}
+

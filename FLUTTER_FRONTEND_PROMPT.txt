@@ -1,0 +1,72 @@
+I need help fixing my Flutter app login issue. The backend is confirmed working (tested from browser and Python), but my Flutter app can't login.
+
+BACKEND STATUS (VERIFIED WORKING):
+✅ Server: http://127.0.0.1:8000
+✅ CORS: Properly configured
+✅ JWT Auth: Working perfectly
+✅ Test credentials: kristine@gmail.com / student123
+
+WORKING REQUEST FORMAT (tested in browser):
+POST http://127.0.0.1:8000/api/auth/login/
+Content-Type: application/json
+Body: {"email":"kristine@gmail.com","password":"student123"}
+
+EXPECTED RESPONSE (Status 200):
+{"refresh":"eyJ...","access":"eyJ...","user":{...}}
+
+COMMON FLUTTER ISSUES TO CHECK:
+1. URL: Use 'http://127.0.0.1:8000/api/auth/login/' for desktop browser, 'http://10.0.2.2:8000/api/auth/login/' for Android emulator
+2. Missing Content-Type header: headers: {'Content-Type': 'application/json'}
+3. Wrong body format: Use jsonEncode({'email': email, 'password': password}), NOT a Map
+4. Not checking response.statusCode before parsing
+5. Missing timeout: .timeout(Duration(seconds: 10))
+
+WORKING CODE EXAMPLE:
+```dart
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class ApiService {
+  static const String baseUrl = 'http://127.0.0.1:8000/api';
+  
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    print('Attempting login to: $baseUrl/auth/login/');
+    
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/auth/login/'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'email': email, 'password': password}),
+      ).timeout(Duration(seconds: 10));
+      
+      print('Status: ${response.statusCode}');
+      print('Body: ${response.body}');
+      
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception('Login failed: ${response.body}');
+      }
+    } catch (e) {
+      print('Error: $e');
+      rethrow;
+    }
+  }
+}
+```
+
+WHAT I NEED YOU TO DO:
+1. Find and review my current login/API code
+2. Check for the common issues listed above
+3. Fix any issues found
+4. Add print statements for debugging (URL, status code, response body)
+5. Test with credentials: kristine@gmail.com / student123
+
+QUESTIONS:
+- What platform are you testing on? (web/android/ios)
+- What error message do you see in the console?
+- What response status code are you getting?
+- Can you access http://127.0.0.1:8000/admin/ in your browser?
+
+Please show me your current API/login code and any error messages so I can fix the specific issue.
+

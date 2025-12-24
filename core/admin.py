@@ -1,13 +1,16 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from django.contrib.auth.forms import UserChangeForm, UserCreationForm
+from django.contrib.auth.forms import UserChangeForm
+from django.utils.html import format_html
+from django.urls import path, reverse
 from .models import User, Course, Enrollment, Timetable, Session, Attendance
+from .forms import CustomUserCreationForm, SessionAdminForm, TimetableAdminForm
 
 
 # Custom User Admin
 class UserAdmin(BaseUserAdmin):
     form = UserChangeForm
-    add_form = UserCreationForm
+    add_form = CustomUserCreationForm
     
     # Fields to display in the user list
     list_display = ['email', 'first_name', 'last_name', 'get_full_name', 'is_student', 'is_professor', 'is_staff', 'is_active']
@@ -45,12 +48,24 @@ class UserAdmin(BaseUserAdmin):
     add_fieldsets = (
         (None, {
             'classes': ('wide',),
-            'fields': ('email', 'first_name', 'last_name', 'password1', 'password2'),
+            'fields': ('first_name', 'last_name', 'email', 'password1', 'password2'),
         }),
         ('Role Information', {
             'fields': ('is_student', 'is_professor'),
         }),
     )
+    
+    class Media:
+        js = ('admin/js/user_email_generator.js',)
+        css = {
+            'all': ('admin/css/user_email_generator.css',)
+        }
+    
+    def get_form(self, request, obj=None, **kwargs):
+        """Override to ensure our custom form is used"""
+        if obj is None:  # Adding a new user
+            kwargs['form'] = self.add_form
+        return super().get_form(request, obj, **kwargs)
     
     def get_full_name(self, obj):
         """Display full name in admin list"""
@@ -85,10 +100,41 @@ class UserAdmin(BaseUserAdmin):
 
 # Course Admin
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ['code', 'name', 'professor', 'created_at']
+    list_display = ['code', 'name', 'professor', 'semester_start_date', 'semester_end_date', 'session_count', 'created_at']
     list_filter = ['professor', 'created_at']
     search_fields = ['code', 'name']
     readonly_fields = ['created_at', 'updated_at']
+    fieldsets = (
+        (None, {
+            'fields': ('code', 'name', 'professor')
+        }),
+        ('Semester Dates', {
+            'fields': ('semester_start_date', 'semester_end_date'),
+            'description': 'Set semester dates to automatically generate recurring sessions for timetables'
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+    actions = ['regenerate_all_sessions']
+    
+    def session_count(self, obj):
+        """Count total sessions for this course"""
+        return Session.objects.filter(timetable__course=obj).count()
+    session_count.short_description = 'Sessions'
+    
+    def regenerate_all_sessions(self, request, queryset):
+        """Regenerate sessions for selected courses"""
+        from .utils import generate_recurring_sessions
+        total_created = 0
+        for course in queryset:
+            if course.semester_start_date and course.semester_end_date:
+                for timetable in course.timetables.all():
+                    sessions = generate_recurring_sessions(timetable)
+                    total_created += len(sessions)
+        self.message_user(request, f'Generated {total_created} new sessions for selected courses.')
+    regenerate_all_sessions.short_description = 'Regenerate sessions for selected courses'
 
 
 # Enrollment Admin
@@ -101,18 +147,127 @@ class EnrollmentAdmin(admin.ModelAdmin):
 
 # Timetable Admin
 class TimetableAdmin(admin.ModelAdmin):
-    list_display = ['course', 'day_of_week', 'start_time', 'end_time', 'room']
+    form = TimetableAdminForm
+    list_display = ['course', 'day_of_week', 'start_time', 'end_time', 'room', 'session_count']
     list_filter = ['day_of_week', 'course']
     search_fields = ['course__code', 'course__name', 'room']
     readonly_fields = ['created_at', 'updated_at']
+    actions = ['regenerate_sessions']
+    
+    class Media:
+        js = ('admin/js/timetable_duration.js',)
+        css = {
+            'all': ('admin/css/timetable_duration.css',)
+        }
+    
+    def session_count(self, obj):
+        """Count sessions for this timetable"""
+        return obj.sessions.count()
+    session_count.short_description = 'Sessions'
+    
+    def regenerate_sessions(self, request, queryset):
+        """Regenerate sessions for selected timetables"""
+        from .utils import generate_recurring_sessions
+        total_created = 0
+        for timetable in queryset:
+            sessions = generate_recurring_sessions(timetable)
+            total_created += len(sessions)
+        self.message_user(request, f'Generated {total_created} new sessions for selected timetables.')
+    regenerate_sessions.short_description = 'Regenerate sessions for selected timetables'
+    
+    def save_model(self, request, obj, form, change):
+        """Auto-generate sessions when saving a timetable"""
+        super().save_model(request, obj, form, change)
+        
+        # Generate sessions for this timetable
+        from .utils import generate_recurring_sessions
+        created_sessions = generate_recurring_sessions(obj)
+        
+        if created_sessions:
+            self.message_user(request, f'Generated {len(created_sessions)} sessions for this timetable.')
 
 
 # Session Admin
 class SessionAdmin(admin.ModelAdmin):
-    list_display = ['timetable', 'started_at', 'is_active', 'expires_at']
-    list_filter = ['is_active', 'started_at', 'expires_at']
+    form = SessionAdminForm
+    list_display = ['id', 'get_course', 'get_day', 'scheduled_date', 'is_started', 'is_active', 'started_at']
+    list_filter = ['is_active', 'is_started', 'scheduled_date', 'timetable__course']
     search_fields = ['timetable__course__code', 'timetable__course__name', 'qr_code']
     readonly_fields = ['started_at', 'qr_code', 'qr_secret', 'nonce']
+    ordering = ['scheduled_date', 'timetable__start_time']
+    date_hierarchy = 'scheduled_date'
+    
+    # Define fields for add form (exclude auto-generated fields)
+    fields = ['timetable', 'scheduled_date', 'is_active', 'expires_at']
+    
+    def get_course(self, obj):
+        return obj.timetable.course.code
+    get_course.short_description = 'Course'
+    get_course.admin_order_field = 'timetable__course__code'
+    
+    def get_day(self, obj):
+        return obj.timetable.get_day_of_week_display()
+    get_day.short_description = 'Day'
+    
+    def get_fields(self, request, obj=None):
+        """Show different fields when editing vs adding"""
+        if obj:  # Editing existing session
+            return ['timetable', 'scheduled_date', 'qr_code', 'qr_secret', 'nonce', 'started_at', 'is_started', 'is_active', 'expires_at']
+        else:  # Adding new session
+            return ['timetable', 'scheduled_date', 'is_active', 'expires_at']
+    
+    def get_form(self, request, obj=None, **kwargs):
+        """Use custom form only when adding new sessions"""
+        if obj is None:  # Adding a new session
+            kwargs['form'] = SessionAdminForm
+        return super().get_form(request, obj, **kwargs)
+    
+    def save_model(self, request, obj, form, change):
+        """Auto-generate QR code, secret, and nonce when saving through admin"""
+        import secrets
+        import hmac
+        import hashlib
+        import uuid
+        from django.utils import timezone
+        from datetime import timedelta
+        
+        # If this is a new object (not an edit), generate the required fields
+        if not change:
+            # Generate QR secret (random secure string)
+            obj.qr_secret = secrets.token_urlsafe(32)
+            
+            # Generate random nonce for security
+            obj.nonce = secrets.token_urlsafe(32)
+            
+            # Use temporary unique QR code, will be updated after we have the ID
+            obj.qr_code = f"temp_{uuid.uuid4().hex}"
+            
+            # If expires_at is not set, set it to 2 hours from now
+            if not obj.expires_at:
+                obj.expires_at = timezone.now() + timedelta(hours=2)
+            
+            # Save first to get the ID
+            super().save_model(request, obj, form, change)
+            
+            # Now compute HMAC signature using session_id + nonce + expires_at
+            expires_timestamp = str(int(obj.expires_at.timestamp()))
+            data = f"{obj.id}:{obj.nonce}:{expires_timestamp}"
+            
+            # Compute HMAC-SHA256 signature
+            signature = hmac.new(
+                obj.qr_secret.encode('utf-8'),
+                data.encode('utf-8'),
+                hashlib.sha256
+            ).hexdigest()
+            
+            # Generate final QR code: session_id:nonce:expires_timestamp:signature
+            obj.qr_code = f"{obj.id}:{obj.nonce}:{expires_timestamp}:{signature}"
+            
+            # Update the QR code
+            obj.save(update_fields=['qr_code'])
+        else:
+            # If editing an existing session, just save normally
+            super().save_model(request, obj, form, change)
 
 
 # Attendance Admin

@@ -6,7 +6,9 @@ from .views import (
     start_session, scan_attendance, attendance_history, my_timetables,
     my_courses, enroll_in_course, unenroll_from_course,
     end_session, session_attendance, available_courses,
-    update_profile, admin_update_user, list_all_users
+    update_profile, admin_update_user, list_all_users, generate_user_email,
+    start_session_for_timetable, refresh_qr_code, scheduled_sessions,
+    regenerate_course_sessions
 )
 from .auth_views import (
     CustomTokenObtainPairView, current_user,
@@ -24,15 +26,23 @@ router.register('enrollments', EnrollmentViewSet, basename='enrollment')
 
 # Export urlpatterns
 urlpatterns = router.urls + [
-    # QR Attendance endpoints
+    # QR Attendance endpoints - OLD FORMAT (backward compatibility)
     path('start-session/', start_session, name='start-session'),
-    path('end-session/<int:session_id>/', end_session, name='end-session'),
+    path('end-session/<int:session_id>/', end_session, name='end-session-old'),
     path('scan-attendance/', scan_attendance, name='scan-attendance'),
     path('attendance-history/', attendance_history, name='attendance-history'),
-    path('session-attendance/<int:session_id>/', session_attendance, name='session-attendance'),
+    path('session-attendance/<int:session_id>/', session_attendance, name='session-attendance-old'),
+    
+    # QR Attendance endpoints - NEW RESTful FORMAT (frontend-compatible)
+    path('timetables/<int:timetable_id>/start-session/', start_session_for_timetable, name='start-session-timetable'),
+    path('sessions/<int:session_id>/attendance/', session_attendance, name='session-attendance'),
+    path('sessions/<int:session_id>/end/', end_session, name='end-session'),
+    path('sessions/<int:session_id>/refresh-qr/', refresh_qr_code, name='refresh-qr'),
     
     # Professor endpoints
     path('my-timetables/', my_timetables, name='my-timetables'),
+    path('scheduled-sessions/', scheduled_sessions, name='scheduled-sessions'),
+    path('courses/<int:course_id>/regenerate-sessions/', regenerate_course_sessions, name='regenerate-course-sessions'),
     
     # Student endpoints
     path('my-courses/', my_courses, name='my-courses'),
@@ -48,6 +58,7 @@ urlpatterns = router.urls + [
     # Admin user management endpoints
     path('admin/users/', list_all_users, name='admin-list-users'),
     path('admin/users/<int:user_id>/update/', admin_update_user, name='admin-update-user'),
+    path('admin/generate-email/', generate_user_email, name='admin-generate-email'),
     
     # Authentication endpoints
     path('auth/login/', CustomTokenObtainPairView.as_view(), name='auth-login'),

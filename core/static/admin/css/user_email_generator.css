@@ -1,0 +1,39 @@
+/* Styles for email generator */
+.add-user .email-generator-wrapper {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.add-user .generate-email-btn {
+    margin-bottom: 10px !important;
+    padding: 8px 20px !important;
+    font-size: 14px !important;
+    background-color: #417690 !important;
+    color: white !important;
+    border: none !important;
+    border-radius: 4px !important;
+    cursor: pointer !important;
+    width: auto !important;
+    align-self: flex-start !important;
+}
+
+.add-user .generate-email-btn:hover {
+    background-color: #205067 !important;
+}
+
+.add-user .generate-email-btn:disabled {
+    background-color: #ccc !important;
+    cursor: not-allowed !important;
+}
+
+.add-user #id_email {
+    width: 100% !important;
+    max-width: 400px !important;
+    background-color: #f0f0f0 !important;
+}
+
+/* Ensure proper spacing */
+.add-user .field-email {
+    margin-bottom: 15px;
+}

@@ -15,6 +15,11 @@ from .serializers import (
     AttendanceSerializer, EnrollmentSerializer, EnrollStudentSerializer,
     StudentCourseSerializer
 )
+from .utils import (
+    generate_unique_email, 
+    generate_recurring_sessions, 
+    regenerate_sessions_for_timetable
+)
 
 User = get_user_model()
 
@@ -128,13 +133,61 @@ class TimetableViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         """
-        Optionally filter by course if course_id is provided in query params.
+        Filter timetables based on user role:
+        - Professors: only see their own courses
+        - Students: see courses they're enrolled in
+        - Admins: see all
         """
+        user = self.request.user
         queryset = Timetable.objects.all().select_related('course')
+        
+        if user.is_staff:
+            # Admins see everything
+            pass
+        elif user.is_professor:
+            # Professors only see their own courses
+            queryset = queryset.filter(course__professor=user)
+        elif user.is_student:
+            # Students see courses they're enrolled in
+            enrolled_courses = Enrollment.objects.filter(student=user).values_list('course_id', flat=True)
+            queryset = queryset.filter(course_id__in=enrolled_courses)
+        else:
+            # Unknown role, return empty
+            return Timetable.objects.none()
+        
+        # Apply filter from query params if provided
         course_id = self.request.query_params.get('course_id', None)
         if course_id is not None:
             queryset = queryset.filter(course_id=course_id)
+        
         return queryset
+    
+    def perform_create(self, serializer):
+        """
+        Create timetable and automatically generate recurring sessions
+        until the end of the semester.
+        """
+        timetable = serializer.save()
+        
+        # Generate recurring sessions for this timetable
+        created_sessions = generate_recurring_sessions(timetable)
+        
+        # Log the number of sessions created
+        if created_sessions:
+            print(f"Generated {len(created_sessions)} recurring sessions for {timetable}")
+    
+    def perform_update(self, serializer):
+        """
+        Update timetable and regenerate sessions if necessary
+        """
+        timetable = serializer.save()
+        
+        # Regenerate sessions if the timetable has been updated
+        # This will create any missing sessions but won't delete existing ones
+        result = regenerate_sessions_for_timetable(timetable)
+        
+        if result['new_sessions_count'] > 0:
+            print(f"Generated {result['new_sessions_count']} new sessions for updated timetable {timetable}")
 
 
 class SessionViewSet(viewsets.ReadOnlyModelViewSet):
@@ -181,7 +234,15 @@ class SessionViewSet(viewsets.ReadOnlyModelViewSet):
 def start_session(request):
     """
     Start a new session for a timetable.
+    Can either start a scheduled session or create a new ad-hoc session.
     Automatically generates QR code and secret using HMAC.
+    Only one active session is allowed per timetable at a time.
+    
+    Request body:
+    {
+        "timetable_id": 1,
+        "session_id": 123  // Optional: ID of scheduled session to start
+    }
     """
     serializer = StartSessionSerializer(data=request.data)
     
@@ -189,6 +250,15 @@ def start_session(request):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
     timetable_id = serializer.validated_data['timetable_id']
+    session_id = request.data.get('session_id', None)  # Optional scheduled session ID
+    user = request.user
+    
+    # Only professors can start sessions
+    if not user.is_professor:
+        return Response(
+            {'error': 'Only professors can start sessions.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
     
     try:
         timetable = Timetable.objects.select_related('course').get(id=timetable_id)
@@ -198,26 +268,89 @@ def start_session(request):
             status=status.HTTP_404_NOT_FOUND
         )
     
+    # Check if user is the professor of this course
+    if timetable.course.professor != user:
+        return Response(
+            {'error': 'You can only start sessions for your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Check if there's already an active session for this timetable
+    existing_active_session = Session.objects.filter(
+        timetable=timetable,
+        is_active=True
+    ).first()
+    
+    if existing_active_session:
+        # Check if it should be auto-expired based on expires_at timestamp
+        now = timezone.now()
+        
+        if existing_active_session.expires_at and now > existing_active_session.expires_at:
+            # Auto-expire the old session
+            existing_active_session.is_active = False
+            existing_active_session.save(update_fields=['is_active'])
+        else:
+            # There's still an active session
+            return Response(
+                {
+                    'error': 'There is already an active session for this timetable.',
+                    'active_session': SessionSerializer(existing_active_session).data
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+    
+    # Calculate expiration time based on timetable's end_time (for today)
+    from datetime import datetime
+    now = timezone.now()
+    today = now.date()
+    scheduled_end_datetime = datetime.combine(today, timetable.end_time)
+    scheduled_end_datetime = timezone.make_aware(scheduled_end_datetime) if timezone.is_naive(scheduled_end_datetime) else scheduled_end_datetime
+    
+    # Use the scheduled end time or 2 hours from now, whichever is sooner
+    two_hours_from_now = now + timedelta(hours=2)
+    expires_at = min(scheduled_end_datetime, two_hours_from_now)
+    
     # Generate QR secret (random secure string)
     qr_secret = secrets.token_urlsafe(32)
     
     # Generate random nonce for security
     nonce = secrets.token_urlsafe(32)
     
-    # Calculate expiration time (default: 2 hours from now)
-    expires_at = timezone.now() + timedelta(hours=2)
-    
-    # Create session first (to get session_id)
-    # Use temporary unique QR code, will be updated after signature computation
-    temp_qr_code = f"temp_{uuid.uuid4().hex}"
-    session = Session.objects.create(
-        timetable=timetable,
-        qr_code=temp_qr_code,  # Temporary unique value, will be updated
-        qr_secret=qr_secret,
-        nonce=nonce,
-        is_active=True,
-        expires_at=expires_at
-    )
+    # Check if we're starting a scheduled session or creating a new one
+    if session_id:
+        try:
+            session = Session.objects.get(id=session_id, timetable=timetable)
+            
+            # Update the scheduled session with QR code and make it active
+            session.qr_secret = qr_secret
+            session.nonce = nonce
+            session.expires_at = expires_at
+            session.is_started = True
+            session.is_active = True
+            
+            # Generate temporary QR code
+            temp_qr_code = f"temp_{uuid.uuid4().hex}"
+            session.qr_code = temp_qr_code
+            session.save()
+            
+        except Session.DoesNotExist:
+            return Response(
+                {'error': 'Scheduled session not found.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+    else:
+        # Create new ad-hoc session
+        temp_qr_code = f"temp_{uuid.uuid4().hex}"
+        session = Session.objects.create(
+            timetable=timetable,
+            scheduled_date=today,
+            qr_code=temp_qr_code,
+            qr_secret=qr_secret,
+            nonce=nonce,
+            is_active=True,
+            is_started=True,
+            expires_at=expires_at
+        )
     
     # Compute HMAC signature using session_id + nonce + expires_at
     hmac_signature = compute_sig(
@@ -301,9 +434,21 @@ def scan_attendance(request):
             status=status.HTTP_400_BAD_REQUEST
         )
     
+    # Check if session should be expired based on expires_at timestamp
+    now = timezone.now()
+    
+    # If current time has passed the expiration time, expire the session
+    if now > session.expires_at:
+        session.is_active = False
+        session.save(update_fields=['is_active'])
+        return Response(
+            {'error': 'This session has expired.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
     # Check if QR code has expired
-    from datetime import datetime
     try:
+        from datetime import datetime
         expires_dt = datetime.fromtimestamp(int(expires_timestamp), tz=timezone.get_current_timezone())
     except (ValueError, OSError):
         return Response(
@@ -311,7 +456,7 @@ def scan_attendance(request):
             status=status.HTTP_400_BAD_REQUEST
         )
     
-    if timezone.now() > expires_dt:
+    if now > expires_dt:
         return Response(
             {'error': 'QR code has expired.'},
             status=status.HTTP_400_BAD_REQUEST
@@ -640,6 +785,102 @@ def end_session(request, session_id):
     }, status=status.HTTP_200_OK)
 
 
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def start_session_for_timetable(request, timetable_id):
+    """
+    Start a new session for a timetable (frontend-compatible URL).
+    This is a wrapper around the existing start_session view.
+    Supports configurable duration_minutes and qr_refresh_interval.
+    """
+    # Add timetable_id to request data
+    data = request.data.copy()
+    data['timetable_id'] = timetable_id
+    
+    # Create a new request with modified data
+    request._full_data = data
+    
+    # Call the existing start_session logic
+    return start_session(request)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def refresh_qr_code(request, session_id):
+    """
+    Regenerate QR code for an active session.
+    Only the professor who owns the course can refresh the QR code.
+    """
+    user = request.user
+    
+    # Only professors can refresh QR
+    if not user.is_professor:
+        return Response(
+            {'error': 'Only professors can refresh QR codes.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        session = Session.objects.select_related(
+            'timetable', 'timetable__course'
+        ).get(id=session_id)
+    except Session.DoesNotExist:
+        return Response(
+            {'error': 'Session not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Check if user is the professor of this course
+    if session.timetable.course.professor != user:
+        return Response(
+            {'error': 'You can only refresh QR codes for your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Check if session is active
+    if not session.is_active:
+        return Response(
+            {'error': 'Cannot refresh QR code for inactive session.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Check if session has expired
+    now = timezone.now()
+    if now > session.expires_at:
+        session.is_active = False
+        session.save(update_fields=['is_active'])
+        return Response(
+            {'error': 'Session has expired.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Generate new nonce
+    new_nonce = secrets.token_urlsafe(32)
+    
+    # Compute new signature
+    new_signature = compute_sig(
+        session_id=session.id,
+        nonce=new_nonce,
+        expires_at=session.expires_at,
+        qr_secret=session.qr_secret
+    )
+    
+    # Generate new QR code
+    expires_timestamp = str(int(session.expires_at.timestamp()))
+    new_qr_code = f"{session.id}:{new_nonce}:{expires_timestamp}:{new_signature}"
+    
+    # Update session
+    session.nonce = new_nonce
+    session.qr_code = new_qr_code
+    session.save(update_fields=['nonce', 'qr_code'])
+    
+    return Response({
+        'session_id': session.id,
+        'qr_code': new_qr_code,
+        'generated_at': now
+    }, status=status.HTTP_200_OK)
+
+
 class EnrollmentViewSet(viewsets.ModelViewSet):
     """
     ViewSet for managing enrollments (admin functionality).
@@ -877,3 +1118,164 @@ def list_all_users(request):
         'count': queryset.count(),
         'users': serializer.data
     }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def regenerate_course_sessions(request, course_id):
+    """
+    Regenerate sessions for all timetables of a course.
+    Use this after setting semester dates on a course to generate sessions for existing timetables.
+    Only professors of the course or admins can do this.
+    """
+    user = request.user
+    
+    try:
+        course = Course.objects.get(id=course_id)
+    except Course.DoesNotExist:
+        return Response({'error': 'Course not found.'}, status=status.HTTP_404_NOT_FOUND)
+    
+    # Check permission
+    if not user.is_staff and course.professor != user:
+        return Response({'error': 'You can only regenerate sessions for your own courses.'}, status=status.HTTP_403_FORBIDDEN)
+    
+    # Check if course has semester dates
+    if not course.semester_start_date or not course.semester_end_date:
+        return Response({
+            'error': 'Course must have semester_start_date and semester_end_date set.',
+            'hint': f'Update course {course_id} with semester dates first.'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Get all timetables for this course
+    timetables = Timetable.objects.filter(course=course)
+    
+    if not timetables.exists():
+        return Response({
+            'error': 'No timetables found for this course.',
+            'hint': 'Create timetables first, then sessions will be generated automatically.'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Generate sessions for each timetable
+    total_created = 0
+    results = []
+    
+    for timetable in timetables:
+        created_sessions = generate_recurring_sessions(timetable)
+        total_created += len(created_sessions)
+        results.append({
+            'timetable_id': timetable.id,
+            'day': timetable.get_day_of_week_display(),
+            'time': f"{timetable.start_time} - {timetable.end_time}",
+            'sessions_created': len(created_sessions)
+        })
+    
+    return Response({
+        'success': True,
+        'course': {
+            'id': course.id,
+            'name': course.name,
+            'code': course.code,
+            'semester_start': course.semester_start_date,
+            'semester_end': course.semester_end_date
+        },
+        'total_sessions_created': total_created,
+        'timetables': results
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def scheduled_sessions(request):
+    """
+    Get scheduled sessions for courses.
+    Professors see their own course sessions.
+    Students see sessions for courses they're enrolled in.
+    
+    Query params:
+    - course_id: Filter by course (optional)
+    - timetable_id: Filter by timetable (optional)
+    - upcoming: true/false - show only upcoming sessions (optional)
+    """
+    user = request.user
+    
+    # Base queryset
+    queryset = Session.objects.all().select_related('timetable', 'timetable__course')
+    
+    # Filter based on user role
+    if user.is_professor:
+        # Professors see sessions for their courses
+        queryset = queryset.filter(timetable__course__professor=user)
+    elif user.is_student:
+        # Students see sessions for courses they're enrolled in
+        enrolled_courses = Enrollment.objects.filter(student=user).values_list('course_id', flat=True)
+        queryset = queryset.filter(timetable__course_id__in=enrolled_courses)
+    elif not user.is_staff:
+        # Non-admin, non-professor, non-student users see nothing
+        return Response({'error': 'Access denied.'}, status=status.HTTP_403_FORBIDDEN)
+    
+    # Apply filters
+    course_id = request.query_params.get('course_id', None)
+    if course_id:
+        queryset = queryset.filter(timetable__course_id=course_id)
+    
+    timetable_id = request.query_params.get('timetable_id', None)
+    if timetable_id:
+        queryset = queryset.filter(timetable_id=timetable_id)
+    
+    # Filter upcoming sessions
+    upcoming = request.query_params.get('upcoming', None)
+    if upcoming and upcoming.lower() in ('true', '1', 'yes'):
+        today = timezone.now().date()
+        queryset = queryset.filter(scheduled_date__gte=today)
+    
+    # Order by scheduled date
+    queryset = queryset.order_by('scheduled_date', 'timetable__start_time')
+    
+    # Serialize
+    serializer = SessionSerializer(queryset, many=True)
+    
+    return Response({
+        'count': queryset.count(),
+        'sessions': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated, permissions.IsAdminUser])
+def generate_user_email(request):
+    """
+    Generate a unique email address based on first name and last name.
+    Admin only endpoint. Supports both session and JWT authentication.
+    
+    Request body:
+    {
+        "first_name": "Luka",
+        "last_name": "Neparidze"
+    }
+    """
+    # Support both JSON and form data
+    if hasattr(request, 'data'):
+        first_name = request.data.get('first_name', '').strip()
+        last_name = request.data.get('last_name', '').strip()
+    else:
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+    
+    if not first_name or not last_name:
+        return Response(
+            {'error': 'First name and last name are required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    try:
+        email = generate_unique_email(first_name, last_name)
+        return Response({
+            'email': email,
+            'first_name': first_name,
+            'last_name': last_name
+        }, status=status.HTTP_200_OK)
+    except Exception as e:
+        return Response(
+            {'error': f'Failed to generate email: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

@@ -45,19 +45,67 @@ class UpdateUserSerializer(serializers.ModelSerializer):
 
 
 class CourseSerializer(serializers.ModelSerializer):
+    professor_name = serializers.CharField(source='professor.get_full_name', read_only=True)
+    
     class Meta:
         model = Course
-        fields = '__all__'
+        fields = ['id', 'name', 'code', 'professor', 'professor_name', 
+                  'semester_start_date', 'semester_end_date', 'created_at', 'updated_at']
+        read_only_fields = ['created_at', 'updated_at']
 
 
 class TimetableSerializer(serializers.ModelSerializer):
     course_name = serializers.CharField(source='course.name', read_only=True)
     course_code = serializers.CharField(source='course.code', read_only=True)
+    professor_id = serializers.IntegerField(source='course.professor.id', read_only=True)
+    professor_name = serializers.CharField(source='course.professor.get_full_name', read_only=True)
     day_of_week_display = serializers.CharField(source='get_day_of_week_display', read_only=True)
+    active_session = serializers.SerializerMethodField()
+    scheduled_sessions_count = serializers.SerializerMethodField()
+    semester_start_date = serializers.DateField(source='course.semester_start_date', read_only=True)
+    semester_end_date = serializers.DateField(source='course.semester_end_date', read_only=True)
     
     class Meta:
         model = Timetable
         fields = '__all__'
+    
+    def get_scheduled_sessions_count(self, obj):
+        """Return count of scheduled sessions for this timetable"""
+        return obj.sessions.count()
+    
+    def get_active_session(self, obj):
+        """
+        Return active session info if there's a currently active session for this timetable.
+        Also auto-expires sessions that have passed their expiration time.
+        """
+        from django.utils import timezone
+        
+        # Get active sessions for this timetable (most recent first)
+        active_sessions = obj.sessions.filter(is_active=True).order_by('-started_at')
+        
+        if not active_sessions.exists():
+            return None
+        
+        # Check the most recent active session
+        session = active_sessions.first()
+        
+        # Check if it should be expired based on expires_at timestamp
+        now = timezone.now()
+        
+        # If current time has passed the expiration time, expire the session
+        if now > session.expires_at:
+            session.is_active = False
+            session.save(update_fields=['is_active'])
+            return None
+        
+        # Return active session info
+        return {
+            'id': session.id,
+            'started_at': session.started_at,
+            'expires_at': session.expires_at,
+            'qr_code': session.qr_code,
+            'attendance_count': session.attendances.count()
+        }
 
 
 class StartSessionSerializer(serializers.Serializer):
@@ -82,7 +130,7 @@ class SessionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Session
         fields = '__all__'
-        read_only_fields = ['started_at', 'qr_code', 'qr_secret', 'nonce']
+        read_only_fields = ['started_at', 'qr_code', 'qr_secret', 'nonce', 'scheduled_date']
     
     def get_timetable_info(self, obj):
         """Return timetable details"""
