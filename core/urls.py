@@ -8,7 +8,7 @@ from .views import (
     end_session, session_attendance, available_courses,
     update_profile, admin_update_user, list_all_users, generate_user_email,
     start_session_for_timetable, refresh_qr_code, scheduled_sessions,
-    regenerate_course_sessions
+    regenerate_course_sessions, resume_session
 )
 from .auth_views import (
     CustomTokenObtainPairView, current_user,
@@ -38,6 +38,7 @@ urlpatterns = router.urls + [
     path('sessions/<int:session_id>/attendance/', session_attendance, name='session-attendance'),
     path('sessions/<int:session_id>/end/', end_session, name='end-session'),
     path('sessions/<int:session_id>/refresh-qr/', refresh_qr_code, name='refresh-qr'),
+    path('sessions/<int:session_id>/resume/', resume_session, name='resume-session'),
     
     # Professor endpoints
     path('my-timetables/', my_timetables, name='my-timetables'),

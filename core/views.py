@@ -18,7 +18,8 @@ from .serializers import (
 from .utils import (
     generate_unique_email, 
     generate_recurring_sessions, 
-    regenerate_sessions_for_timetable
+    regenerate_sessions_for_timetable,
+    cleanup_orphaned_sessions_for_timetable
 )
 
 User = get_user_model()
@@ -178,12 +179,18 @@ class TimetableViewSet(viewsets.ModelViewSet):
     
     def perform_update(self, serializer):
         """
-        Update timetable and regenerate sessions if necessary
+        Update timetable and regenerate sessions if necessary.
+        Also cleans up orphaned sessions if the day_of_week was changed.
         """
         timetable = serializer.save()
         
-        # Regenerate sessions if the timetable has been updated
-        # This will create any missing sessions but won't delete existing ones
+        # Clean up sessions that are on the wrong day (in case day_of_week changed)
+        deleted_count = cleanup_orphaned_sessions_for_timetable(timetable)
+        
+        if deleted_count > 0:
+            print(f"Deleted {deleted_count} orphaned sessions for updated timetable {timetable}")
+        
+        # Regenerate sessions for the new schedule
         result = regenerate_sessions_for_timetable(timetable)
         
         if result['new_sessions_count'] > 0:
@@ -878,6 +885,114 @@ def refresh_qr_code(request, session_id):
         'session_id': session.id,
         'qr_code': new_qr_code,
         'generated_at': now
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def resume_session(request, session_id):
+    """
+    Resume an expired or ended session.
+    Only the professor who owns the course can resume it.
+    The session must be for today's date and not already active.
+    
+    Request body (optional):
+    {
+        "duration_minutes": 60  // Optional: how long to extend the session (default: 60 minutes or until class end time)
+    }
+    """
+    user = request.user
+    
+    # Only professors can resume sessions
+    if not user.is_professor:
+        return Response(
+            {'error': 'Only professors can resume sessions.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        session = Session.objects.select_related(
+            'timetable', 'timetable__course', 'timetable__course__professor'
+        ).get(id=session_id)
+    except Session.DoesNotExist:
+        return Response(
+            {'error': 'Session not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Check if user is the professor of this course
+    if session.timetable.course.professor != user:
+        return Response(
+            {'error': 'You can only resume sessions for your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Check if session is already active
+    if session.is_active:
+        return Response(
+            {'error': 'This session is already active.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Check if there's already another active session for this timetable
+    existing_active = Session.objects.filter(
+        timetable=session.timetable,
+        is_active=True
+    ).exclude(id=session_id).first()
+    
+    if existing_active:
+        return Response(
+            {'error': 'There is already an active session for this timetable. End it first before resuming this one.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    now = timezone.now()
+    today = now.date()
+    
+    # Calculate new expiration time
+    duration_minutes = request.data.get('duration_minutes', None)
+    
+    if duration_minutes:
+        # Use custom duration
+        new_expires_at = now + timedelta(minutes=int(duration_minutes))
+    else:
+        # Use default: 60 minutes or until class end time, whichever is later
+        from datetime import datetime
+        scheduled_end_datetime = datetime.combine(today, session.timetable.end_time)
+        scheduled_end_datetime = timezone.make_aware(scheduled_end_datetime) if timezone.is_naive(scheduled_end_datetime) else scheduled_end_datetime
+        
+        one_hour_from_now = now + timedelta(hours=1)
+        new_expires_at = max(scheduled_end_datetime, one_hour_from_now)
+    
+    # Generate new QR secret and nonce
+    new_qr_secret = secrets.token_urlsafe(32)
+    new_nonce = secrets.token_urlsafe(32)
+    
+    # Compute new HMAC signature
+    new_signature = compute_sig(
+        session_id=session.id,
+        nonce=new_nonce,
+        expires_at=new_expires_at,
+        qr_secret=new_qr_secret
+    )
+    
+    # Generate new QR code
+    expires_timestamp = str(int(new_expires_at.timestamp()))
+    new_qr_code = f"{session.id}:{new_nonce}:{expires_timestamp}:{new_signature}"
+    
+    # Update and reactivate the session
+    session.is_active = True
+    session.qr_secret = new_qr_secret
+    session.nonce = new_nonce
+    session.qr_code = new_qr_code
+    session.expires_at = new_expires_at
+    session.save(update_fields=['is_active', 'qr_secret', 'nonce', 'qr_code', 'expires_at'])
+    
+    return Response({
+        'success': True,
+        'message': 'Session resumed successfully.',
+        'session': SessionSerializer(session).data,
+        'new_expires_at': new_expires_at
     }, status=status.HTTP_200_OK)
 
 

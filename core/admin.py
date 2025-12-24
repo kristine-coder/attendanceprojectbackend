@@ -176,15 +176,33 @@ class TimetableAdmin(admin.ModelAdmin):
     regenerate_sessions.short_description = 'Regenerate sessions for selected timetables'
     
     def save_model(self, request, obj, form, change):
-        """Auto-generate sessions when saving a timetable"""
+        """Auto-generate sessions when saving a timetable, and clean up old sessions if day changed"""
+        from .utils import generate_recurring_sessions, cleanup_orphaned_sessions_for_timetable
+        
+        # Track if this is an update where the day changed
+        deleted_count = 0
+        if change and 'day_of_week' in form.changed_data:
+            # Day was changed - we'll clean up orphaned sessions after saving
+            pass
+        
         super().save_model(request, obj, form, change)
         
+        # If this was an update, clean up sessions that are on the wrong day
+        if change:
+            deleted_count = cleanup_orphaned_sessions_for_timetable(obj)
+        
         # Generate sessions for this timetable
-        from .utils import generate_recurring_sessions
         created_sessions = generate_recurring_sessions(obj)
         
+        # Build message
+        messages = []
+        if deleted_count > 0:
+            messages.append(f'Deleted {deleted_count} old sessions')
         if created_sessions:
-            self.message_user(request, f'Generated {len(created_sessions)} sessions for this timetable.')
+            messages.append(f'Generated {len(created_sessions)} new sessions')
+        
+        if messages:
+            self.message_user(request, f'{" and ".join(messages)} for this timetable.')
 
 
 # Session Admin
