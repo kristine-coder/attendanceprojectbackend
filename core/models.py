@@ -133,12 +133,12 @@ class Session(models.Model):
     """QR session for attendance"""
     timetable = models.ForeignKey(Timetable, on_delete=models.CASCADE, related_name='sessions')
     scheduled_date = models.DateField(null=True, blank=True, help_text='The date this session is scheduled for')
-    qr_code = models.CharField(max_length=255, unique=True, null=True, blank=True)  # HMAC-signed QR code
-    qr_secret = models.CharField(max_length=255, blank=True, null=True)  # Secret used for HMAC signing
-    nonce = models.CharField(max_length=255, blank=True, null=True)  # Random nonce for security
+    qr_code = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    qr_secret = models.CharField(max_length=255, blank=True, null=True)
+    nonce = models.CharField(max_length=255, blank=True, null=True)
     started_at = models.DateTimeField(auto_now_add=True)
-    is_active = models.BooleanField(default=False)  # Default to False for scheduled sessions
-    expires_at = models.DateTimeField(null=True, blank=True)  # When the QR code expires
+    is_active = models.BooleanField(default=False)
+    expires_at = models.DateTimeField(null=True, blank=True)
     is_started = models.BooleanField(default=False, help_text='Whether this session has been manually started by professor')
     
     class Meta:
@@ -157,9 +157,12 @@ class Session(models.Model):
         if not self.is_active:
             return False
         
+        # If expires_at is not set, the session remains active
+        if self.expires_at is None:
+            return True
+        
         now = timezone.now()
         
-        # If current time has passed the expiration time, expire the session
         if now > self.expires_at:
             self.is_active = False
             self.save(update_fields=['is_active'])
@@ -173,10 +176,10 @@ class Attendance(models.Model):
     student = models.ForeignKey(User, on_delete=models.CASCADE, related_name='attendances', limit_choices_to={'is_student': True})
     session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name='attendances')
     scanned_at = models.DateTimeField(auto_now_add=True)
-    ip_address = models.GenericIPAddressField(blank=True, null=True)  # Optional: track IP for security
+    ip_address = models.GenericIPAddressField(blank=True, null=True)
     
     class Meta:
-        unique_together = ['student', 'session']  # Prevent duplicate scans
+        unique_together = ['student', 'session']
         verbose_name_plural = 'Attendances'
         ordering = ['-scanned_at']
     

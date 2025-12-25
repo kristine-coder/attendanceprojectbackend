@@ -92,8 +92,8 @@ class TimetableSerializer(serializers.ModelSerializer):
         # Check if it should be expired based on expires_at timestamp
         now = timezone.now()
         
-        # If current time has passed the expiration time, expire the session
-        if now > session.expires_at:
+        # If expires_at is set and current time has passed the expiration time, expire the session
+        if session.expires_at is not None and now > session.expires_at:
             session.is_active = False
             session.save(update_fields=['is_active'])
             return None

@@ -292,7 +292,7 @@ def start_session(request):
         # Check if it should be auto-expired based on expires_at timestamp
         now = timezone.now()
         
-        if existing_active_session.expires_at and now > existing_active_session.expires_at:
+        if existing_active_session.expires_at is not None and now > existing_active_session.expires_at:
             # Auto-expire the old session
             existing_active_session.is_active = False
             existing_active_session.save(update_fields=['is_active'])
@@ -306,16 +306,32 @@ def start_session(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
     
-    # Calculate expiration time based on timetable's end_time (for today)
+    # Calculate expiration time based on timetable's end_time for the session's date
     from datetime import datetime
     now = timezone.now()
-    today = now.date()
-    scheduled_end_datetime = datetime.combine(today, timetable.end_time)
+    
+    # Use session's scheduled_date if starting a scheduled session, otherwise use today
+    if session_id:
+        try:
+            scheduled_session = Session.objects.get(id=session_id, timetable=timetable)
+            session_date = scheduled_session.scheduled_date if scheduled_session.scheduled_date else now.date()
+        except Session.DoesNotExist:
+            session_date = now.date()
+    else:
+        session_date = now.date()
+    
+    scheduled_end_datetime = datetime.combine(session_date, timetable.end_time)
     scheduled_end_datetime = timezone.make_aware(scheduled_end_datetime) if timezone.is_naive(scheduled_end_datetime) else scheduled_end_datetime
     
-    # Use the scheduled end time or 2 hours from now, whichever is sooner
+    # Handle classes that span midnight (e.g., 22:00-00:00)
+    # If end_time <= start_time, the class ends on the next day
+    if timetable.end_time <= timetable.start_time:
+        scheduled_end_datetime += timedelta(days=1)
+    
+    # Use the scheduled end time or 2 hours from now, whichever is LATER (not sooner)
+    # This ensures the session doesn't expire immediately if started late
     two_hours_from_now = now + timedelta(hours=2)
-    expires_at = min(scheduled_end_datetime, two_hours_from_now)
+    expires_at = max(scheduled_end_datetime, two_hours_from_now)
     
     # Generate QR secret (random secure string)
     qr_secret = secrets.token_urlsafe(32)
@@ -350,7 +366,7 @@ def start_session(request):
         temp_qr_code = f"temp_{uuid.uuid4().hex}"
         session = Session.objects.create(
             timetable=timetable,
-            scheduled_date=today,
+            scheduled_date=session_date,
             qr_code=temp_qr_code,
             qr_secret=qr_secret,
             nonce=nonce,
@@ -444,8 +460,8 @@ def scan_attendance(request):
     # Check if session should be expired based on expires_at timestamp
     now = timezone.now()
     
-    # If current time has passed the expiration time, expire the session
-    if now > session.expires_at:
+    # If expires_at is set and current time has passed the expiration time, expire the session
+    if session.expires_at is not None and now > session.expires_at:
         session.is_active = False
         session.save(update_fields=['is_active'])
         return Response(
@@ -853,7 +869,7 @@ def refresh_qr_code(request, session_id):
     
     # Check if session has expired
     now = timezone.now()
-    if now > session.expires_at:
+    if session.expires_at is not None and now > session.expires_at:
         session.is_active = False
         session.save(update_fields=['is_active'])
         return Response(
@@ -960,6 +976,11 @@ def resume_session(request, session_id):
         from datetime import datetime
         scheduled_end_datetime = datetime.combine(today, session.timetable.end_time)
         scheduled_end_datetime = timezone.make_aware(scheduled_end_datetime) if timezone.is_naive(scheduled_end_datetime) else scheduled_end_datetime
+        
+        # Handle classes that span midnight (e.g., 22:00-00:00)
+        # If end_time <= start_time, the class ends on the next day
+        if session.timetable.end_time <= session.timetable.start_time:
+            scheduled_end_datetime += timedelta(days=1)
         
         one_hour_from_now = now + timedelta(hours=1)
         new_expires_at = max(scheduled_end_datetime, one_hour_from_now)
