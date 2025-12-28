@@ -139,10 +139,24 @@ class CourseAdmin(admin.ModelAdmin):
 
 # Enrollment Admin
 class EnrollmentAdmin(admin.ModelAdmin):
-    list_display = ['student', 'course', 'enrolled_at']
+    list_display = ['student', 'course', 'get_class_schedule', 'enrolled_at']
     list_filter = ['course', 'enrolled_at']
     search_fields = ['student__email', 'student__first_name', 'student__last_name', 'course__code', 'course__name']
     readonly_fields = ['enrolled_at']
+    
+    def get_class_schedule(self, obj):
+        """Display class schedule as 'Day, HH:MM'"""
+        timetables = obj.course.timetables.all().order_by('day_of_week', 'start_time')
+        if not timetables:
+            return "No schedule"
+        
+        schedule_items = []
+        for tt in timetables:
+            schedule_items.append(f"{tt.get_day_of_week_display()}, {tt.start_time.strftime('%H:%M')}")
+        
+        return format_html('<br>'.join(schedule_items))
+    
+    get_class_schedule.short_description = 'Class Schedule'
 
 
 # Timetable Admin

@@ -92,8 +92,8 @@ class TimetableSerializer(serializers.ModelSerializer):
         # Check if it should be expired based on expires_at timestamp
         now = timezone.now()
         
-        # If expires_at is set and current time has passed the expiration time, expire the session
-        if session.expires_at is not None and now > session.expires_at:
+        # If current time has passed the expiration time, expire the session
+        if now > session.expires_at:
             session.is_active = False
             session.save(update_fields=['is_active'])
             return None
@@ -188,13 +188,26 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     course_code = serializers.CharField(source='course.code', read_only=True)
     course_name = serializers.CharField(source='course.name', read_only=True)
     professor_name = serializers.CharField(source='course.professor.get_full_name', read_only=True)
+    timetables = serializers.SerializerMethodField()
     
     class Meta:
         model = Enrollment
         fields = ['id', 'student', 'course', 'enrolled_at', 
                   'student_name', 'student_email', 
-                  'course_code', 'course_name', 'professor_name']
+                  'course_code', 'course_name', 'professor_name', 'timetables']
         read_only_fields = ['enrolled_at']
+    
+    def get_timetables(self, obj):
+        """Return all timetables (schedule) for the enrolled course"""
+        timetables = obj.course.timetables.all().order_by('day_of_week', 'start_time')
+        return [{
+            'id': tt.id,
+            'day_of_week': tt.day_of_week,
+            'day_of_week_display': tt.get_day_of_week_display(),
+            'start_time': str(tt.start_time),
+            'end_time': str(tt.end_time),
+            'room': tt.room
+        } for tt in timetables]
 
 
 class EnrollStudentSerializer(serializers.Serializer):
