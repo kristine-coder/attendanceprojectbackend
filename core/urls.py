@@ -2,13 +2,14 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 from .views import (
     UserViewSet, CourseViewSet, TimetableViewSet, SessionViewSet,
-    EnrollmentViewSet,
+    EnrollmentViewSet, RoomViewSet,
     start_session, scan_attendance, attendance_history, my_timetables,
     my_courses, enroll_in_course, unenroll_from_course,
     end_session, session_attendance, available_courses,
-    update_profile, admin_update_user, list_all_users, generate_user_email,
+    update_profile, admin_update_user, admin_reset_password, list_all_users, generate_user_email,
     start_session_for_timetable, refresh_qr_code, scheduled_sessions,
-    regenerate_course_sessions, resume_session
+    regenerate_course_sessions, resume_session,
+    beacon_status_update, submit_beacon_results, live_beacon_status
 )
 from .auth_views import (
     CustomTokenObtainPairView, current_user,
@@ -23,6 +24,7 @@ router.register('courses', CourseViewSet, basename='course')
 router.register('timetables', TimetableViewSet, basename='timetable')
 router.register('sessions', SessionViewSet, basename='session')
 router.register('enrollments', EnrollmentViewSet, basename='enrollment')
+router.register('rooms', RoomViewSet, basename='room')
 
 # Export urlpatterns
 urlpatterns = router.urls + [
@@ -59,6 +61,7 @@ urlpatterns = router.urls + [
     # Admin user management endpoints
     path('admin/users/', list_all_users, name='admin-list-users'),
     path('admin/users/<int:user_id>/update/', admin_update_user, name='admin-update-user'),
+    path('admin/users/<int:user_id>/reset-password/', admin_reset_password, name='admin-reset-password'),
     path('admin/generate-email/', generate_user_email, name='admin-generate-email'),
     
     # Authentication endpoints
@@ -67,5 +70,10 @@ urlpatterns = router.urls + [
     path('auth/me/', current_user, name='auth-me'),
     path('auth/change-password/', change_password, name='auth-change-password'),
     path('auth/logout/', logout, name='auth-logout'),
+    
+    # Bluetooth Beacon endpoints
+    path('api/beacon/status/', beacon_status_update, name='beacon-status-update'),
+    path('api/beacon/submit/', submit_beacon_results, name='beacon-submit-results'),
+    path('api/beacon/live/<int:session_id>/', live_beacon_status, name='beacon-live-status'),
 ]
 

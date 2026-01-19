@@ -3,7 +3,7 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm
 from django.utils.html import format_html
 from django.urls import path, reverse
-from .models import User, Course, Enrollment, Timetable, Session, Attendance
+from .models import User, Course, Enrollment, Timetable, Session, Attendance, Room
 from .forms import CustomUserCreationForm, SessionAdminForm, TimetableAdminForm
 
 
@@ -304,10 +304,47 @@ class SessionAdmin(admin.ModelAdmin):
 
 # Attendance Admin
 class AttendanceAdmin(admin.ModelAdmin):
-    list_display = ['student', 'session', 'scanned_at', 'ip_address']
-    list_filter = ['scanned_at', 'session__timetable__course']
+    list_display = ['student', 'session', 'scanned_at', 'ip_address', 'is_beacon_verified', 'presence_percent']
+    list_filter = ['scanned_at', 'session__timetable__course', 'is_beacon_verified']
     search_fields = ['student__email', 'student__first_name', 'student__last_name', 'session__timetable__course__code']
-    readonly_fields = ['scanned_at']
+    readonly_fields = ['scanned_at', 'beacon_monitoring_started_at', 'beacon_monitoring_ended_at']
+
+
+# Room Admin
+@admin.register(Room)
+class RoomAdmin(admin.ModelAdmin):
+    list_display = ['room_number', 'beacon_status', 'is_active', 'created_at']
+    list_filter = ['is_active', 'created_at']
+    search_fields = ['room_number', 'beacon_uuid']
+    readonly_fields = ['created_at', 'updated_at']
+    ordering = ['room_number']
+    
+    fieldsets = (
+        ('Room Information', {
+            'fields': ('room_number', 'is_active')
+        }),
+        ('Beacon Configuration', {
+            'fields': ('beacon_uuid', 'beacon_major', 'beacon_minor'),
+            'description': 'Configure the iBeacon for this room. All three fields must be filled for beacon verification to work.'
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+    
+    def beacon_status(self, obj):
+        """Display beacon configuration status"""
+        if obj.has_beacon():
+            return format_html(
+                '<span style="color: green;">✓ Configured</span><br/>'
+                '<small>UUID: ...{}<br/>Major: {} | Minor: {}</small>',
+                obj.beacon_uuid[-8:] if obj.beacon_uuid else '',
+                obj.beacon_major,
+                obj.beacon_minor
+            )
+        return format_html('<span style="color: gray;">Not configured</span>')
+    beacon_status.short_description = 'Beacon Status'
 
 
 # Register models

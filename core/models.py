@@ -74,6 +74,36 @@ class User(AbstractUser):
         return self.first_name
 
 
+class Room(models.Model):
+    """Physical classroom with beacon configuration"""
+    room_number = models.CharField(max_length=50, unique=True, 
+                                   help_text='Room identifier (e.g., "101", "Main Hall")')
+    
+    # Beacon configuration (embedded directly in room)
+    beacon_uuid = models.CharField(max_length=36, blank=True, null=True,
+                                  help_text='iBeacon UUID for this room')
+    beacon_major = models.IntegerField(blank=True, null=True,
+                                      help_text='iBeacon major value (0-65535)')
+    beacon_minor = models.IntegerField(blank=True, null=True,
+                                      help_text='iBeacon minor value (0-65535)')
+    
+    is_active = models.BooleanField(default=True, 
+                                   help_text='Whether room is available for use')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        ordering = ['room_number']
+        unique_together = [['beacon_uuid', 'beacon_major', 'beacon_minor']]
+    
+    def __str__(self):
+        return self.room_number
+    
+    def has_beacon(self):
+        """Check if room has complete beacon configuration"""
+        return bool(self.beacon_uuid and self.beacon_major is not None and self.beacon_minor is not None)
+
+
 class Course(models.Model):
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=20, unique=True)
@@ -82,6 +112,16 @@ class Course(models.Model):
     semester_end_date = models.DateField(null=True, blank=True, help_text='End date of the semester')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    
+    # Bluetooth Beacon Configuration (DEPRECATED - keeping for backward compatibility)
+    beacon_uuid = models.CharField(max_length=36, blank=True, null=True, help_text='Bluetooth beacon UUID')
+    beacon_major = models.IntegerField(blank=True, null=True, help_text='Beacon major value')
+    beacon_minor = models.IntegerField(blank=True, null=True, help_text='Beacon minor value')
+    beacon_required = models.BooleanField(default=False, help_text='Whether beacon verification is required for attendance')
+    
+    # NEW: Beacon verification enabled (replaces beacon_required)
+    beacon_verification_enabled = models.BooleanField(default=False,
+                                                      help_text='Require beacon verification for attendance')
 
     def __str__(self):
         return f"{self.code} - {self.name}"
@@ -117,7 +157,10 @@ class Timetable(models.Model):
     day_of_week = models.CharField(max_length=3, choices=DAYS_OF_WEEK)
     start_time = models.TimeField()
     end_time = models.TimeField()
-    room = models.CharField(max_length=50, blank=True, null=True)
+    room = models.ForeignKey(Room, on_delete=models.SET_NULL, 
+                            null=True, blank=True,
+                            related_name='timetables',
+                            help_text='Classroom for this lecture')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -178,6 +221,16 @@ class Attendance(models.Model):
     scanned_at = models.DateTimeField(auto_now_add=True)
     ip_address = models.GenericIPAddressField(blank=True, null=True)
     
+    # Bluetooth Beacon Verification Fields
+    is_beacon_verified = models.BooleanField(default=False, help_text='Whether beacon verification was successful')
+    presence_percent = models.FloatField(blank=True, null=True, help_text='Percentage of time beacon was detected during session')
+    total_checks = models.IntegerField(blank=True, null=True, help_text='Total number of beacon checks performed')
+    detections = models.IntegerField(blank=True, null=True, help_text='Number of successful beacon detections')
+    beacon_monitoring_started_at = models.DateTimeField(blank=True, null=True, help_text='When beacon monitoring started')
+    beacon_monitoring_ended_at = models.DateTimeField(blank=True, null=True, help_text='When beacon monitoring ended')
+    last_beacon_status_update = models.DateTimeField(blank=True, null=True, help_text='Last time beacon status was updated')
+    currently_detecting_beacon = models.BooleanField(default=False, help_text='Whether beacon is currently being detected')
+    
     class Meta:
         unique_together = ['student', 'session']
         verbose_name_plural = 'Attendances'
@@ -185,3 +238,22 @@ class Attendance(models.Model):
     
     def __str__(self):
         return f"{self.student.email} - {self.session.timetable.course.code} - {self.scanned_at.strftime('%Y-%m-%d %H:%M')}"
+
+
+class BeaconDetectionLog(models.Model):
+    """Log of beacon detection events during attendance"""
+    attendance = models.ForeignKey(Attendance, on_delete=models.CASCADE, related_name='beacon_logs')
+    timestamp = models.DateTimeField(help_text='When this detection check occurred')
+    detected = models.BooleanField(help_text='Whether beacon was detected in this check')
+    rssi = models.IntegerField(blank=True, null=True, help_text='Received Signal Strength Indicator')
+    device_name = models.CharField(max_length=100, blank=True, null=True, help_text='Bluetooth device name')
+    
+    class Meta:
+        ordering = ['timestamp']
+        indexes = [
+            models.Index(fields=['attendance', 'timestamp']),
+        ]
+    
+    def __str__(self):
+        status = "Detected" if self.detected else "Not detected"
+        return f"{self.attendance.student.email} - {status} at {self.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"

@@ -8,12 +8,13 @@ import secrets
 import hmac
 import hashlib
 import uuid
-from .models import Course, Timetable, Session, Attendance, Enrollment
+from .models import Course, Timetable, Session, Attendance, Enrollment, Room
 from .serializers import (
-    UserSerializer, UpdateUserSerializer, CourseSerializer, TimetableSerializer, 
+    UserSerializer, CreateUserSerializer, UpdateUserSerializer, AdminResetPasswordSerializer,
+    CourseSerializer, TimetableSerializer, 
     SessionSerializer, StartSessionSerializer, ScanAttendanceSerializer,
     AttendanceSerializer, EnrollmentSerializer, EnrollStudentSerializer,
-    StudentCourseSerializer
+    StudentCourseSerializer, RoomSerializer
 )
 from .utils import (
     generate_unique_email, 
@@ -58,8 +59,9 @@ class UserViewSet(viewsets.ModelViewSet):
     ViewSet for managing users (admin only).
     
     List: GET /api/users/
+    Create: POST /api/users/ (with password - properly hashed)
     Retrieve: GET /api/users/{id}/
-    Update: PUT/PATCH /api/users/{id}/
+    Update: PUT/PATCH /api/users/{id}/ (password optional - omit to keep current)
     Delete: DELETE /api/users/{id}/
     """
     queryset = User.objects.all()
@@ -68,6 +70,8 @@ class UserViewSet(viewsets.ModelViewSet):
     
     def get_serializer_class(self):
         """Use different serializers for different actions"""
+        if self.action == 'create':
+            return CreateUserSerializer
         if self.action in ['update', 'partial_update']:
             return UpdateUserSerializer
         return UserSerializer
@@ -118,6 +122,41 @@ class UserViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
+class RoomViewSet(viewsets.ModelViewSet):
+    """CRUD operations for room management with embedded beacon configuration"""
+    queryset = Room.objects.all()
+    serializer_class = RoomSerializer
+    permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]
+    
+    def get_queryset(self):
+        queryset = Room.objects.all()
+        
+        # Filter by active status
+        is_active = self.request.query_params.get('is_active', None)
+        if is_active is not None:
+            is_active_bool = is_active.lower() in ('true', '1', 'yes')
+            queryset = queryset.filter(is_active=is_active_bool)
+        
+        # Filter by has_beacon (rooms with complete beacon configuration)
+        has_beacon = self.request.query_params.get('has_beacon', None)
+        if has_beacon is not None:
+            if has_beacon.lower() in ('true', '1', 'yes'):
+                queryset = queryset.filter(
+                    beacon_uuid__isnull=False,
+                    beacon_major__isnull=False,
+                    beacon_minor__isnull=False
+                ).exclude(beacon_uuid='')
+            else:
+                # Rooms without complete beacon configuration
+                from django.db.models import Q
+                queryset = queryset.filter(
+                    Q(beacon_uuid__isnull=True) | Q(beacon_uuid='') |
+                    Q(beacon_major__isnull=True) | Q(beacon_minor__isnull=True)
+                )
+        
+        return queryset
+
+
 class CourseViewSet(viewsets.ModelViewSet):
     queryset = Course.objects.all()
     serializer_class = CourseSerializer
@@ -131,6 +170,23 @@ class TimetableViewSet(viewsets.ModelViewSet):
     queryset = Timetable.objects.all().select_related('course')
     serializer_class = TimetableSerializer
     permission_classes = [permissions.IsAuthenticated]
+    
+    def create(self, request, *args, **kwargs):
+        """Override create to add logging"""
+        # #region agent log
+        import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:173','message':'TimetableViewSet.create entry','data':{'request_data':dict(request.data),'user_id':request.user.id,'user_email':request.user.email},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H5'})+'\n')
+        # #endregion
+        try:
+            response = super().create(request, *args, **kwargs)
+            # #region agent log
+            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:178','message':'TimetableViewSet.create success','data':{'response_status':response.status_code,'response_data':response.data if hasattr(response,'data') else None},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H5'})+'\n')
+            # #endregion
+            return response
+        except Exception as e:
+            # #region agent log
+            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:183','message':'TimetableViewSet.create failed','data':{'error':str(e),'error_type':type(e).__name__},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H1,H2,H3,H4,H5'})+'\n')
+            # #endregion
+            raise
     
     def get_queryset(self):
         """
@@ -168,10 +224,34 @@ class TimetableViewSet(viewsets.ModelViewSet):
         Create timetable and automatically generate recurring sessions
         until the end of the semester.
         """
-        timetable = serializer.save()
+        # #region agent log
+        import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:205','message':'perform_create entry','data':{'validated_data':str(serializer.validated_data)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2,H3,H4'})+'\n')
+        # #endregion
+        try:
+            timetable = serializer.save()
+            # #region agent log
+            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:211','message':'timetable created successfully','data':{'timetable_id':timetable.id,'course_id':timetable.course.id,'room_id':timetable.room.id if timetable.room else None,'has_semester_dates':bool(timetable.course.semester_start_date and timetable.course.semester_end_date)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2,H3'})+'\n')
+            # #endregion
+        except Exception as e:
+            # #region agent log
+            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:215','message':'timetable save failed','data':{'error':str(e),'error_type':type(e).__name__},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H3,H4'})+'\n')
+            # #endregion
+            raise
         
         # Generate recurring sessions for this timetable
-        created_sessions = generate_recurring_sessions(timetable)
+        try:
+            # #region agent log
+            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:222','message':'calling generate_recurring_sessions','data':{'timetable_id':timetable.id,'course_semester_start':str(timetable.course.semester_start_date),'course_semester_end':str(timetable.course.semester_end_date)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2'})+'\n')
+            # #endregion
+            created_sessions = generate_recurring_sessions(timetable)
+            # #region agent log
+            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:226','message':'generate_recurring_sessions completed','data':{'sessions_created':len(created_sessions) if created_sessions else 0},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2'})+'\n')
+            # #endregion
+        except Exception as e:
+            # #region agent log
+            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:230','message':'generate_recurring_sessions failed','data':{'error':str(e),'error_type':type(e).__name__},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2'})+'\n')
+            # #endregion
+            raise
         
         # Log the number of sessions created
         if created_sessions:
@@ -202,7 +282,7 @@ class SessionViewSet(viewsets.ReadOnlyModelViewSet):
     ViewSet for viewing Session objects (for QR and attendance data).
     Read-only to view session information, QR codes, and attendance records.
     """
-    queryset = Session.objects.all().select_related('timetable', 'timetable__course')
+    queryset = Session.objects.all().select_related('timetable', 'timetable__course', 'timetable__room')
     serializer_class = SessionSerializer
     permission_classes = [permissions.IsAuthenticated]
     
@@ -214,7 +294,7 @@ class SessionViewSet(viewsets.ReadOnlyModelViewSet):
         - is_active: Filter by active status
         - qr_code: Find specific session by QR code
         """
-        queryset = Session.objects.all().select_related('timetable', 'timetable__course')
+        queryset = Session.objects.all().select_related('timetable', 'timetable__course', 'timetable__room')
         
         timetable_id = self.request.query_params.get('timetable_id', None)
         if timetable_id is not None:
@@ -292,7 +372,7 @@ def start_session(request):
         # Check if it should be auto-expired based on expires_at timestamp
         now = timezone.now()
         
-        if existing_active_session.expires_at is not None and now > existing_active_session.expires_at:
+        if existing_active_session.expires_at and now > existing_active_session.expires_at:
             # Auto-expire the old session
             existing_active_session.is_active = False
             existing_active_session.save(update_fields=['is_active'])
@@ -306,32 +386,16 @@ def start_session(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
     
-    # Calculate expiration time based on timetable's end_time for the session's date
+    # Calculate expiration time based on timetable's end_time (for today)
     from datetime import datetime
     now = timezone.now()
-    
-    # Use session's scheduled_date if starting a scheduled session, otherwise use today
-    if session_id:
-        try:
-            scheduled_session = Session.objects.get(id=session_id, timetable=timetable)
-            session_date = scheduled_session.scheduled_date if scheduled_session.scheduled_date else now.date()
-        except Session.DoesNotExist:
-            session_date = now.date()
-    else:
-        session_date = now.date()
-    
-    scheduled_end_datetime = datetime.combine(session_date, timetable.end_time)
+    today = now.date()
+    scheduled_end_datetime = datetime.combine(today, timetable.end_time)
     scheduled_end_datetime = timezone.make_aware(scheduled_end_datetime) if timezone.is_naive(scheduled_end_datetime) else scheduled_end_datetime
     
-    # Handle classes that span midnight (e.g., 22:00-00:00)
-    # If end_time <= start_time, the class ends on the next day
-    if timetable.end_time <= timetable.start_time:
-        scheduled_end_datetime += timedelta(days=1)
-    
-    # Use the scheduled end time or 2 hours from now, whichever is LATER (not sooner)
-    # This ensures the session doesn't expire immediately if started late
+    # Use the scheduled end time or 2 hours from now, whichever is sooner
     two_hours_from_now = now + timedelta(hours=2)
-    expires_at = max(scheduled_end_datetime, two_hours_from_now)
+    expires_at = min(scheduled_end_datetime, two_hours_from_now)
     
     # Generate QR secret (random secure string)
     qr_secret = secrets.token_urlsafe(32)
@@ -366,7 +430,7 @@ def start_session(request):
         temp_qr_code = f"temp_{uuid.uuid4().hex}"
         session = Session.objects.create(
             timetable=timetable,
-            scheduled_date=session_date,
+            scheduled_date=today,
             qr_code=temp_qr_code,
             qr_secret=qr_secret,
             nonce=nonce,
@@ -460,8 +524,8 @@ def scan_attendance(request):
     # Check if session should be expired based on expires_at timestamp
     now = timezone.now()
     
-    # If expires_at is set and current time has passed the expiration time, expire the session
-    if session.expires_at is not None and now > session.expires_at:
+    # If current time has passed the expiration time, expire the session
+    if now > session.expires_at:
         session.is_active = False
         session.save(update_fields=['is_active'])
         return Response(
@@ -534,14 +598,47 @@ def scan_attendance(request):
     attendance = Attendance.objects.create(
         student=student,
         session=session,
-        ip_address=ip_address
+        ip_address=ip_address,
+        beacon_monitoring_started_at=timezone.now()
     )
+    
+    # Get beacon configuration from room (through timetable)
+    course = session.timetable.course
+    timetable = session.timetable
+    beacon_config = None
+    
+    # Check if course requires beacon AND timetable has a room with beacon configuration
+    if course.beacon_verification_enabled and timetable.room and timetable.room.has_beacon():
+        room = timetable.room
+        
+        # Calculate lecture duration
+        from datetime import datetime, timedelta
+        now = timezone.now()
+        today = now.date()
+        start_dt = datetime.combine(today, timetable.start_time)
+        end_dt = datetime.combine(today, timetable.end_time)
+        if end_dt <= start_dt:
+            end_dt += timedelta(days=1)
+        duration_minutes = int((end_dt - start_dt).total_seconds() / 60)
+        
+        beacon_config = {
+            'uuid': room.beacon_uuid,
+            'major': room.beacon_major,
+            'minor': room.beacon_minor,
+            'required': True,
+            'check_interval_seconds': 10,
+            'lecture_duration_minutes': duration_minutes,
+            'required_presence_percent': 75,
+            'room_number': room.room_number
+        }
     
     return Response(
         {
             'success': True,
-            'message': 'Attendance recorded successfully.',
-            'attendance': AttendanceSerializer(attendance).data
+            'message': 'Attendance initiated.' + (' Start beacon monitoring.' if beacon_config else ''),
+            'attendance': AttendanceSerializer(attendance).data,
+            'beacon_config': beacon_config,
+            'monitoring_required': bool(beacon_config)
         },
         status=status.HTTP_201_CREATED
     )
@@ -869,7 +966,7 @@ def refresh_qr_code(request, session_id):
     
     # Check if session has expired
     now = timezone.now()
-    if session.expires_at is not None and now > session.expires_at:
+    if now > session.expires_at:
         session.is_active = False
         session.save(update_fields=['is_active'])
         return Response(
@@ -978,7 +1075,6 @@ def resume_session(request, session_id):
         scheduled_end_datetime = timezone.make_aware(scheduled_end_datetime) if timezone.is_naive(scheduled_end_datetime) else scheduled_end_datetime
         
         # Handle classes that span midnight (e.g., 22:00-00:00)
-        # If end_time <= start_time, the class ends on the next day
         if session.timetable.end_time <= session.timetable.start_time:
             scheduled_end_datetime += timedelta(days=1)
         
@@ -1212,6 +1308,47 @@ def admin_update_user(request, user_id):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated, permissions.IsAdminUser])
+def admin_reset_password(request, user_id):
+    """
+    Admin endpoint to reset any user's password without knowing the old password.
+    
+    Request body:
+    {
+        "new_password": "NewSecurePassword123!"
+    }
+    """
+    try:
+        user = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'User not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Prevent resetting superuser password by non-superusers
+    if user.is_superuser and not request.user.is_superuser:
+        return Response(
+            {'error': 'You cannot reset a superuser\'s password.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    serializer = AdminResetPasswordSerializer(data=request.data)
+    
+    if serializer.is_valid():
+        # Use set_password to properly hash the new password
+        user.set_password(serializer.validated_data['new_password'])
+        user.save()
+        
+        return Response({
+            'message': 'Password reset successfully.',
+            'user': UserSerializer(user).data
+        }, status=status.HTTP_200_OK)
+    
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated, permissions.IsAdminUser])
 def list_all_users(request):
@@ -1415,3 +1552,219 @@ def generate_user_email(request):
             {'error': f'Failed to generate email: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def beacon_status_update(request):
+    """
+    Update beacon detection status for an attendance record.
+    Students send periodic updates about whether they're currently detecting the beacon.
+    
+    Request body:
+    {
+        "attendance_id": 123,
+        "currently_detecting": true,
+        "last_detection_time": "2024-01-19T10:30:00Z"
+    }
+    """
+    attendance_id = request.data.get('attendance_id')
+    currently_detecting = request.data.get('currently_detecting', False)
+    
+    if not attendance_id:
+        return Response(
+            {'error': 'attendance_id is required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    try:
+        attendance = Attendance.objects.get(id=attendance_id, student=request.user)
+    except Attendance.DoesNotExist:
+        return Response(
+            {'error': 'Attendance record not found or you do not have permission to update it.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Update attendance with current beacon status
+    attendance.currently_detecting_beacon = currently_detecting
+    attendance.last_beacon_status_update = timezone.now()
+    attendance.save(update_fields=['currently_detecting_beacon', 'last_beacon_status_update'])
+    
+    return Response({
+        'success': True,
+        'message': 'Beacon status updated successfully.',
+        'attendance_id': attendance.id,
+        'currently_detecting': attendance.currently_detecting_beacon,
+        'last_update': attendance.last_beacon_status_update
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def submit_beacon_results(request):
+    """
+    Submit final beacon detection results after monitoring period ends.
+    
+    Request body:
+    {
+        "attendance_id": 123,
+        "total_checks": 100,
+        "detections": 85,
+        "presence_percent": 85.0,
+        "detection_log": [
+            {
+                "timestamp": "2024-01-19T10:30:00Z",
+                "detected": true,
+                "rssi": -65,
+                "device_name": "MyBeacon"
+            },
+            ...
+        ]
+    }
+    """
+    attendance_id = request.data.get('attendance_id')
+    total_checks = request.data.get('total_checks')
+    detections = request.data.get('detections')
+    presence_percent = request.data.get('presence_percent')
+    detection_log = request.data.get('detection_log', [])
+    
+    if not attendance_id:
+        return Response(
+            {'error': 'attendance_id is required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    if total_checks is None or detections is None or presence_percent is None:
+        return Response(
+            {'error': 'total_checks, detections, and presence_percent are required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    try:
+        attendance = Attendance.objects.get(id=attendance_id, student=request.user)
+    except Attendance.DoesNotExist:
+        return Response(
+            {'error': 'Attendance record not found or you do not have permission to update it.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Update attendance with final beacon results
+    attendance.total_checks = total_checks
+    attendance.detections = detections
+    attendance.presence_percent = presence_percent
+    attendance.beacon_monitoring_ended_at = timezone.now()
+    attendance.currently_detecting_beacon = False
+    
+    # Determine if beacon verification passed (e.g., 75% threshold)
+    course = attendance.session.timetable.course
+    required_percent = 75.0  # Default threshold
+    attendance.is_beacon_verified = presence_percent >= required_percent
+    
+    attendance.save(update_fields=[
+        'total_checks', 'detections', 'presence_percent',
+        'beacon_monitoring_ended_at', 'currently_detecting_beacon',
+        'is_beacon_verified'
+    ])
+    
+    # Create BeaconDetectionLog entries from detection_log
+    from .models import BeaconDetectionLog
+    from datetime import datetime
+    
+    log_entries = []
+    for log_entry in detection_log:
+        try:
+            timestamp_str = log_entry.get('timestamp')
+            if timestamp_str:
+                # Parse ISO format timestamp
+                log_timestamp = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00'))
+                
+                log_entries.append(BeaconDetectionLog(
+                    attendance=attendance,
+                    timestamp=log_timestamp,
+                    detected=log_entry.get('detected', False),
+                    rssi=log_entry.get('rssi'),
+                    device_name=log_entry.get('device_name')
+                ))
+        except (ValueError, TypeError) as e:
+            # Skip invalid log entries
+            continue
+    
+    # Bulk create log entries for efficiency
+    if log_entries:
+        BeaconDetectionLog.objects.bulk_create(log_entries)
+    
+    return Response({
+        'success': True,
+        'message': 'Beacon results submitted successfully.',
+        'attendance_id': attendance.id,
+        'is_beacon_verified': attendance.is_beacon_verified,
+        'presence_percent': attendance.presence_percent,
+        'logs_created': len(log_entries)
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def live_beacon_status(request, session_id):
+    """
+    Get live beacon detection status for all students in a session.
+    Professors use this to monitor which students are currently detecting beacons.
+    
+    Response:
+    {
+        "session_id": 123,
+        "total_students": 25,
+        "students": [
+            {
+                "student_id": 1,
+                "student_name": "John Doe",
+                "student_email": "john@example.com",
+                "currently_detecting": true,
+                "last_update": "2024-01-19T10:35:00Z",
+                "presence_percent": 85.0
+            },
+            ...
+        ]
+    }
+    """
+    try:
+        session = Session.objects.select_related(
+            'timetable', 'timetable__course', 'timetable__course__professor'
+        ).get(id=session_id)
+    except Session.DoesNotExist:
+        return Response(
+            {'error': 'Session not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Check permission - professor of the course or admin
+    if not request.user.is_staff and session.timetable.course.professor != request.user:
+        return Response(
+            {'error': 'You can only view beacon status for your own courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get all attendances for this session with beacon monitoring
+    attendances = Attendance.objects.filter(
+        session=session
+    ).select_related('student').order_by('student__last_name', 'student__first_name')
+    
+    students_data = []
+    for attendance in attendances:
+        students_data.append({
+            'student_id': attendance.student.id,
+            'student_name': attendance.student.get_full_name(),
+            'student_email': attendance.student.email,
+            'currently_detecting': attendance.currently_detecting_beacon,
+            'last_update': attendance.last_beacon_status_update,
+            'presence_percent': attendance.presence_percent,
+            'is_beacon_verified': attendance.is_beacon_verified
+        })
+    
+    return Response({
+        'session_id': session.id,
+        'course_code': session.timetable.course.code,
+        'course_name': session.timetable.course.name,
+        'total_students': len(students_data),
+        'students': students_data
+    }, status=status.HTTP_200_OK)

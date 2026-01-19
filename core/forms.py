@@ -13,7 +13,9 @@ class CustomUserCreationForm(UserCreationForm):
     
     class Meta:
         model = User
-        fields = ('first_name', 'last_name', 'email', 'password1', 'password2')
+        # Note: password1 and password2 are form fields from UserCreationForm, NOT model fields
+        # They should NOT be included here - UserCreationForm handles them automatically
+        fields = ('first_name', 'last_name', 'email')
     
     email = forms.EmailField(
         required=False,  # Will be auto-generated if empty
