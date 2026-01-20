@@ -607,8 +607,24 @@ def scan_attendance(request):
     timetable = session.timetable
     beacon_config = None
     
-    # Check if course requires beacon AND timetable has a room with beacon configuration
-    if course.beacon_verification_enabled and timetable.room and timetable.room.has_beacon():
+    # #region agent log
+    import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:608','message':'beacon_config lookup start','data':{'session_id':session.id,'course_id':course.id,'course_code':course.code,'timetable_id':timetable.id,'has_room':bool(timetable.room),'room_id':timetable.room.id if timetable.room else None},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H2'})+'\n')
+    # #endregion
+    
+    # #region agent log
+    if timetable.room:
+        room_data = {'room_number':timetable.room.room_number,'beacon_uuid':timetable.room.beacon_uuid,'beacon_major':timetable.room.beacon_major,'beacon_minor':timetable.room.beacon_minor,'has_beacon_result':timetable.room.has_beacon()}
+        open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:612','message':'room beacon details','data':room_data,'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H3,H5'})+'\n')
+    else:
+        open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:614','message':'no room assigned to timetable','data':{'timetable_id':timetable.id},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H2'})+'\n')
+    # #endregion
+    
+    # Check if timetable has a room with beacon configuration (beacon monitoring is room-driven)
+    condition_check = {'has_room':bool(timetable.room),'room_has_beacon':timetable.room.has_beacon() if timetable.room else False}
+    # #region agent log
+    import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:620','message':'beacon condition check','data':condition_check,'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H1,H2,H3'})+'\n')
+    # #endregion
+    if timetable.room and timetable.room.has_beacon():
         room = timetable.room
         
         # Calculate lecture duration
@@ -631,6 +647,10 @@ def scan_attendance(request):
             'required_presence_percent': 75,
             'room_number': room.room_number
         }
+    
+    # #region agent log
+    import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:645','message':'final beacon_config result','data':{'beacon_config':beacon_config,'monitoring_required':bool(beacon_config)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H1,H2,H3,H4,H5'})+'\n')
+    # #endregion
     
     return Response(
         {
