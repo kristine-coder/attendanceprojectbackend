@@ -669,10 +669,11 @@ def scan_attendance(request):
 def attendance_history(request):
     """
     Get attendance history for the authenticated user.
-    Supports filtering by course_id and date range.
+    Supports filtering by course_id, student_id, and date range.
     
     Query Parameters:
     - course_id: Filter by specific course (optional)
+    - student_id: Filter by specific student (optional, professors/admins only)
     - start_date: Filter by start date YYYY-MM-DD (optional)
     - end_date: Filter by end date YYYY-MM-DD (optional)
     """
@@ -718,6 +719,11 @@ def attendance_history(request):
     end_date = request.query_params.get('end_date', None)
     if end_date:
         queryset = queryset.filter(scanned_at__date__lte=end_date)
+    
+    # Filter by student_id if provided (professors and admins only)
+    student_id = request.query_params.get('student_id', None)
+    if student_id:
+        queryset = queryset.filter(student_id=student_id)
     
     # Serialize and return
     serializer = AttendanceSerializer(queryset, many=True)
