@@ -272,13 +272,7 @@ class TimetableSerializer(serializers.ModelSerializer):
     
     def get_room_display(self, obj):
         """Return formatted room display string"""
-        # #region agent log
-        import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'serializers.py:273','message':'get_room_display called','data':{'timetable_id':obj.id,'has_room':bool(obj.room),'room_id':obj.room.id if obj.room else None},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H1'})+'\n')
-        # #endregion
         if obj.room:
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'serializers.py:278','message':'returning room_number','data':{'room_id':obj.room.id,'room_number':obj.room.room_number},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H1'})+'\n')
-            # #endregion
             return obj.room.room_number
         return None
     

@@ -173,19 +173,10 @@ class TimetableViewSet(viewsets.ModelViewSet):
     
     def create(self, request, *args, **kwargs):
         """Override create to add logging"""
-        # #region agent log
-        import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:173','message':'TimetableViewSet.create entry','data':{'request_data':dict(request.data),'user_id':request.user.id,'user_email':request.user.email},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H5'})+'\n')
-        # #endregion
         try:
             response = super().create(request, *args, **kwargs)
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:178','message':'TimetableViewSet.create success','data':{'response_status':response.status_code,'response_data':response.data if hasattr(response,'data') else None},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H5'})+'\n')
-            # #endregion
             return response
         except Exception as e:
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:183','message':'TimetableViewSet.create failed','data':{'error':str(e),'error_type':type(e).__name__},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H1,H2,H3,H4,H5'})+'\n')
-            # #endregion
             raise
     
     def get_queryset(self):
@@ -224,33 +215,15 @@ class TimetableViewSet(viewsets.ModelViewSet):
         Create timetable and automatically generate recurring sessions
         until the end of the semester.
         """
-        # #region agent log
-        import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:205','message':'perform_create entry','data':{'validated_data':str(serializer.validated_data)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2,H3,H4'})+'\n')
-        # #endregion
         try:
             timetable = serializer.save()
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:211','message':'timetable created successfully','data':{'timetable_id':timetable.id,'course_id':timetable.course.id,'room_id':timetable.room.id if timetable.room else None,'has_semester_dates':bool(timetable.course.semester_start_date and timetable.course.semester_end_date)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2,H3'})+'\n')
-            # #endregion
         except Exception as e:
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:215','message':'timetable save failed','data':{'error':str(e),'error_type':type(e).__name__},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H3,H4'})+'\n')
-            # #endregion
             raise
         
         # Generate recurring sessions for this timetable
         try:
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:222','message':'calling generate_recurring_sessions','data':{'timetable_id':timetable.id,'course_semester_start':str(timetable.course.semester_start_date),'course_semester_end':str(timetable.course.semester_end_date)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2'})+'\n')
-            # #endregion
             created_sessions = generate_recurring_sessions(timetable)
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:226','message':'generate_recurring_sessions completed','data':{'sessions_created':len(created_sessions) if created_sessions else 0},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2'})+'\n')
-            # #endregion
         except Exception as e:
-            # #region agent log
-            import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:230','message':'generate_recurring_sessions failed','data':{'error':str(e),'error_type':type(e).__name__},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H2'})+'\n')
-            # #endregion
             raise
         
         # Log the number of sessions created
@@ -607,23 +580,7 @@ def scan_attendance(request):
     timetable = session.timetable
     beacon_config = None
     
-    # #region agent log
-    import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:608','message':'beacon_config lookup start','data':{'session_id':session.id,'course_id':course.id,'course_code':course.code,'timetable_id':timetable.id,'has_room':bool(timetable.room),'room_id':timetable.room.id if timetable.room else None},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H2'})+'\n')
-    # #endregion
-    
-    # #region agent log
-    if timetable.room:
-        room_data = {'room_number':timetable.room.room_number,'beacon_uuid':timetable.room.beacon_uuid,'beacon_major':timetable.room.beacon_major,'beacon_minor':timetable.room.beacon_minor,'has_beacon_result':timetable.room.has_beacon()}
-        open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:612','message':'room beacon details','data':room_data,'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H3,H5'})+'\n')
-    else:
-        open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:614','message':'no room assigned to timetable','data':{'timetable_id':timetable.id},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H2'})+'\n')
-    # #endregion
-    
     # Check if timetable has a room with beacon configuration (beacon monitoring is room-driven)
-    condition_check = {'has_room':bool(timetable.room),'room_has_beacon':timetable.room.has_beacon() if timetable.room else False}
-    # #region agent log
-    import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:620','message':'beacon condition check','data':condition_check,'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','runId':'post-fix','hypothesisId':'H1,H2,H3'})+'\n')
-    # #endregion
     if timetable.room and timetable.room.has_beacon():
         room = timetable.room
         
@@ -647,10 +604,6 @@ def scan_attendance(request):
             'required_presence_percent': 75,
             'room_number': room.room_number
         }
-    
-    # #region agent log
-    import json;open(r'c:\Users\L U K A\PycharmProjects\pythonProject\.cursor\debug.log','a').write(json.dumps({'location':'views.py:645','message':'final beacon_config result','data':{'beacon_config':beacon_config,'monitoring_required':bool(beacon_config)},'timestamp':__import__('time').time()*1000,'sessionId':'debug-session','hypothesisId':'H1,H2,H3,H4,H5'})+'\n')
-    # #endregion
     
     return Response(
         {
@@ -731,6 +684,285 @@ def attendance_history(request):
     return Response({
         'count': queryset.count(),
         'results': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def attendance_grouped(request):
+    """
+    Get student's attendance history pre-grouped by course and timetable.
+    Returns a nested structure for easy frontend display.
+    
+    Query Parameters:
+    - course_id: Filter by specific course (optional)
+    - start_date: Filter from date YYYY-MM-DD (optional)
+    - end_date: Filter to date YYYY-MM-DD (optional)
+    """
+    user = request.user
+    
+    # Only students can access their own grouped attendance
+    if not user.is_student:
+        return Response(
+            {'error': 'Only students can access this endpoint.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get attendance with related data (single query with joins)
+    queryset = Attendance.objects.filter(student=user).select_related(
+        'session',
+        'session__timetable',
+        'session__timetable__course',
+        'session__timetable__course__professor',
+        'session__timetable__room'
+    ).order_by('-scanned_at')
+    
+    # Apply filters
+    course_id = request.query_params.get('course_id', None)
+    if course_id:
+        queryset = queryset.filter(session__timetable__course_id=course_id)
+    
+    start_date = request.query_params.get('start_date', None)
+    if start_date:
+        queryset = queryset.filter(scanned_at__date__gte=start_date)
+    
+    end_date = request.query_params.get('end_date', None)
+    if end_date:
+        queryset = queryset.filter(scanned_at__date__lte=end_date)
+    
+    # Group attendance by course and timetable
+    grouped_data = {}
+    total_attendance_count = 0
+    
+    for attendance in queryset:
+        course = attendance.session.timetable.course
+        timetable = attendance.session.timetable
+        course_code = course.code
+        
+        # Initialize course group if not exists
+        if course_code not in grouped_data:
+            grouped_data[course_code] = {
+                'course_id': course.id,
+                'course_name': course.name,
+                'course_code': course_code,
+                'professor_name': course.professor.get_full_name(),
+                'professor_email': course.professor.email,
+                'timetables': {},
+                'total_sessions_attended': 0
+            }
+        
+        # Create timetable key (e.g., "Monday 09:00-11:00")
+        timetable_key = f"{timetable.get_day_of_week_display()} {timetable.start_time.strftime('%H:%M')}-{timetable.end_time.strftime('%H:%M')}"
+        
+        # Initialize timetable group if not exists
+        if timetable_key not in grouped_data[course_code]['timetables']:
+            grouped_data[course_code]['timetables'][timetable_key] = {
+                'timetable_id': timetable.id,
+                'day': timetable.get_day_of_week_display(),
+                'day_of_week': timetable.day_of_week,
+                'start_time': timetable.start_time,
+                'end_time': timetable.end_time,
+                'room': timetable.room.room_number if timetable.room else None,
+                'attendances': [],
+                'attendance_count': 0
+            }
+        
+        # Add attendance record to this timetable
+        grouped_data[course_code]['timetables'][timetable_key]['attendances'].append({
+            'attendance_id': attendance.id,
+            'session_id': attendance.session.id,
+            'date': attendance.session.scheduled_date or attendance.scanned_at.date(),
+            'scanned_at': attendance.scanned_at,
+            'is_beacon_verified': attendance.is_beacon_verified,
+            'presence_percent': attendance.presence_percent,
+            'beacon_monitoring_started_at': attendance.beacon_monitoring_started_at,
+            'currently_detecting_beacon': attendance.currently_detecting_beacon
+        })
+        
+        # Update counters
+        grouped_data[course_code]['timetables'][timetable_key]['attendance_count'] += 1
+        grouped_data[course_code]['total_sessions_attended'] += 1
+        total_attendance_count += 1
+    
+    # Calculate statistics for each course
+    for course_code, course_data in grouped_data.items():
+        # Count total timetables
+        course_data['timetable_count'] = len(course_data['timetables'])
+        
+        # Sort attendances by date within each timetable (most recent first)
+        for timetable_key, timetable_data in course_data['timetables'].items():
+            timetable_data['attendances'].sort(
+                key=lambda x: x['date'] if x['date'] else x['scanned_at'],
+                reverse=True
+            )
+    
+    # Build summary
+    summary = {
+        'total_courses': len(grouped_data),
+        'total_attendance_records': total_attendance_count,
+    }
+    
+    return Response({
+        'summary': summary,
+        'courses': grouped_data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def professor_student_attendance(request, student_id):
+    """
+    Get a specific student's attendance history pre-grouped by course and timetable.
+    Only accessible by professors for students enrolled in their courses.
+    
+    URL Parameters:
+    - student_id: The ID of the student to view
+    
+    Query Parameters:
+    - course_id: Filter by specific course (optional, must be taught by this professor)
+    - start_date: Filter from date YYYY-MM-DD (optional)
+    - end_date: Filter to date YYYY-MM-DD (optional)
+    """
+    user = request.user
+    
+    # Only professors can access this endpoint
+    if not user.is_professor:
+        return Response(
+            {'error': 'Only professors can access this endpoint.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get the student
+    try:
+        student = User.objects.get(id=student_id, is_student=True)
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'Student not found.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # Get courses taught by this professor
+    professor_course_ids = Course.objects.filter(professor=user).values_list('id', flat=True)
+    
+    # Check if student is enrolled in at least one course taught by this professor
+    student_enrolled_in_professor_courses = Enrollment.objects.filter(
+        student=student,
+        course_id__in=professor_course_ids
+    ).exists()
+    
+    if not student_enrolled_in_professor_courses:
+        return Response(
+            {'error': 'This student is not enrolled in any of your courses.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get attendance with related data - only for courses taught by this professor
+    queryset = Attendance.objects.filter(
+        student=student,
+        session__timetable__course__professor=user  # Only professor's courses
+    ).select_related(
+        'session',
+        'session__timetable',
+        'session__timetable__course',
+        'session__timetable__course__professor',
+        'session__timetable__room'
+    ).order_by('-scanned_at')
+    
+    # Apply filters
+    course_id = request.query_params.get('course_id', None)
+    if course_id:
+        # Verify professor teaches this course
+        if int(course_id) not in professor_course_ids:
+            return Response(
+                {'error': 'You do not teach this course.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        queryset = queryset.filter(session__timetable__course_id=course_id)
+    
+    start_date = request.query_params.get('start_date', None)
+    if start_date:
+        queryset = queryset.filter(scanned_at__date__gte=start_date)
+    
+    end_date = request.query_params.get('end_date', None)
+    if end_date:
+        queryset = queryset.filter(scanned_at__date__lte=end_date)
+    
+    # Group attendance by course and timetable (same logic as student endpoint)
+    grouped_data = {}
+    total_attendance_count = 0
+    
+    for attendance in queryset:
+        course = attendance.session.timetable.course
+        timetable = attendance.session.timetable
+        course_code = course.code
+        
+        # Initialize course group if not exists
+        if course_code not in grouped_data:
+            grouped_data[course_code] = {
+                'course_id': course.id,
+                'course_name': course.name,
+                'course_code': course_code,
+                'timetables': {},
+                'total_sessions_attended': 0
+            }
+        
+        # Create timetable key (e.g., "Monday 09:00-11:00")
+        timetable_key = f"{timetable.get_day_of_week_display()} {timetable.start_time.strftime('%H:%M')}-{timetable.end_time.strftime('%H:%M')}"
+        
+        # Initialize timetable group if not exists
+        if timetable_key not in grouped_data[course_code]['timetables']:
+            grouped_data[course_code]['timetables'][timetable_key] = {
+                'timetable_id': timetable.id,
+                'day': timetable.get_day_of_week_display(),
+                'day_of_week': timetable.day_of_week,
+                'start_time': timetable.start_time,
+                'end_time': timetable.end_time,
+                'room': timetable.room.room_number if timetable.room else None,
+                'attendances': [],
+                'attendance_count': 0
+            }
+        
+        # Add attendance record to this timetable
+        grouped_data[course_code]['timetables'][timetable_key]['attendances'].append({
+            'attendance_id': attendance.id,
+            'session_id': attendance.session.id,
+            'date': attendance.session.scheduled_date or attendance.scanned_at.date(),
+            'scanned_at': attendance.scanned_at,
+            'is_beacon_verified': attendance.is_beacon_verified,
+            'presence_percent': attendance.presence_percent,
+            'beacon_monitoring_started_at': attendance.beacon_monitoring_started_at,
+            'currently_detecting_beacon': attendance.currently_detecting_beacon
+        })
+        
+        # Update counters
+        grouped_data[course_code]['timetables'][timetable_key]['attendance_count'] += 1
+        grouped_data[course_code]['total_sessions_attended'] += 1
+        total_attendance_count += 1
+    
+    # Calculate statistics for each course
+    for course_code, course_data in grouped_data.items():
+        # Count total timetables
+        course_data['timetable_count'] = len(course_data['timetables'])
+        
+        # Sort attendances by date within each timetable (most recent first)
+        for timetable_key, timetable_data in course_data['timetables'].items():
+            timetable_data['attendances'].sort(
+                key=lambda x: x['date'] if x['date'] else x['scanned_at'],
+                reverse=True
+            )
+    
+    # Build response with student info
+    return Response({
+        'student': {
+            'id': student.id,
+            'name': student.get_full_name(),
+            'email': student.email
+        },
+        'summary': {
+            'total_courses': len(grouped_data),
+            'total_attendance_records': total_attendance_count,
+        },
+        'courses': grouped_data
     }, status=status.HTTP_200_OK)
 
 
@@ -1186,12 +1418,15 @@ def session_attendance(request, session_id):
     """
     Get all attendance records for a specific session.
     Only the professor who owns the course can view this.
+    
+    Query Parameters:
+    - include_absent: If 'true', includes list of enrolled students who didn't attend
     """
     user = request.user
     
     try:
         session = Session.objects.select_related(
-            'timetable', 'timetable__course', 'timetable__course__professor'
+            'timetable', 'timetable__course', 'timetable__course__professor', 'timetable__room'
         ).get(id=session_id)
     except Session.DoesNotExist:
         return Response(
@@ -1208,20 +1443,95 @@ def session_attendance(request, session_id):
     
     # Get all attendance for this session
     attendances = Attendance.objects.filter(session=session).select_related('student')
-    serializer = AttendanceSerializer(attendances, many=True)
     
-    return Response({
+    # Check if we should include absent students
+    include_absent = request.query_params.get('include_absent', '').lower() == 'true'
+    
+    # Build response data
+    response_data = {
         'session_id': session.id,
         'course': {
             'id': session.timetable.course.id,
             'code': session.timetable.course.code,
             'name': session.timetable.course.name,
         },
+        'timetable': {
+            'id': session.timetable.id,
+            'day': session.timetable.get_day_of_week_display(),
+            'day_of_week': session.timetable.day_of_week,
+            'start_time': session.timetable.start_time,
+            'end_time': session.timetable.end_time,
+            'room': session.timetable.room.room_number if session.timetable.room else None,
+        },
+        'scheduled_date': session.scheduled_date,
         'started_at': session.started_at,
         'is_active': session.is_active,
-        'total_attendance': attendances.count(),
-        'attendances': serializer.data
-    }, status=status.HTTP_200_OK)
+    }
+    
+    if include_absent:
+        # Get all students enrolled in this course
+        enrolled_students = User.objects.filter(
+            enrollments__course=session.timetable.course,
+            is_student=True
+        ).select_related().order_by('last_name', 'first_name')
+        
+        # Get students who attended
+        attended_student_ids = set(attendances.values_list('student_id', flat=True))
+        
+        # Build present list with full details
+        present_list = []
+        for attendance in attendances:
+            present_list.append({
+                'student_id': attendance.student.id,
+                'student_name': attendance.student.get_full_name(),
+                'student_email': attendance.student.email,
+                'scanned_at': attendance.scanned_at,
+                'is_beacon_verified': attendance.is_beacon_verified,
+                'presence_percent': attendance.presence_percent,
+                'status': 'present'
+            })
+        
+        # Build absent list
+        absent_list = []
+        for student in enrolled_students:
+            if student.id not in attended_student_ids:
+                # Get student's last attendance in this course (for context)
+                last_attendance = Attendance.objects.filter(
+                    student=student,
+                    session__timetable__course=session.timetable.course
+                ).order_by('-scanned_at').first()
+                
+                absent_list.append({
+                    'student_id': student.id,
+                    'student_name': student.get_full_name(),
+                    'student_email': student.email,
+                    'last_attendance_date': last_attendance.scanned_at.date() if last_attendance else None,
+                    'status': 'absent'
+                })
+        
+        # Calculate statistics
+        total_enrolled = enrolled_students.count()
+        total_present = len(present_list)
+        total_absent = len(absent_list)
+        attendance_rate = round((total_present / total_enrolled * 100), 1) if total_enrolled > 0 else 0
+        
+        response_data.update({
+            'total_enrolled': total_enrolled,
+            'total_present': total_present,
+            'total_absent': total_absent,
+            'attendance_rate': attendance_rate,
+            'present': present_list,
+            'absent': absent_list
+        })
+    else:
+        # Legacy format - just attendance records
+        serializer = AttendanceSerializer(attendances, many=True)
+        response_data.update({
+            'total_attendance': attendances.count(),
+            'attendances': serializer.data
+        })
+    
+    return Response(response_data, status=status.HTTP_200_OK)
 
 
 @api_view(['GET'])

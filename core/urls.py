@@ -3,7 +3,8 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     UserViewSet, CourseViewSet, TimetableViewSet, SessionViewSet,
     EnrollmentViewSet, RoomViewSet,
-    start_session, scan_attendance, attendance_history, my_timetables,
+    start_session, scan_attendance, attendance_history, attendance_grouped,
+    professor_student_attendance, my_timetables,
     my_courses, enroll_in_course, unenroll_from_course,
     end_session, session_attendance, available_courses,
     update_profile, admin_update_user, admin_reset_password, list_all_users, generate_user_email,
@@ -46,11 +47,13 @@ urlpatterns = router.urls + [
     path('my-timetables/', my_timetables, name='my-timetables'),
     path('scheduled-sessions/', scheduled_sessions, name='scheduled-sessions'),
     path('courses/<int:course_id>/regenerate-sessions/', regenerate_course_sessions, name='regenerate-course-sessions'),
+    path('professor/student-attendance/<int:student_id>/', professor_student_attendance, name='professor-student-attendance'),
     
     # Student endpoints
     path('my-courses/', my_courses, name='my-courses'),
     path('enroll/', enroll_in_course, name='enroll'),
     path('unenroll/<int:course_id>/', unenroll_from_course, name='unenroll'),
+    path('student/attendance-grouped/', attendance_grouped, name='attendance-grouped'),
     
     # Public endpoints
     path('available-courses/', available_courses, name='available-courses'),

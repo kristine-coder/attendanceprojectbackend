@@ -1,4 +1,4 @@
-@echo off
+ @echo off
 REM Database Setup Script for QR Attendance System
 REM This script helps set up the MySQL database and run migrations
 
