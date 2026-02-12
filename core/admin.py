@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 from django.urls import path, reverse
 from .models import User, Course, Enrollment, Timetable, Session, Attendance, Room
 from .forms import CustomUserCreationForm, SessionAdminForm, TimetableAdminForm
@@ -154,7 +155,15 @@ class EnrollmentAdmin(admin.ModelAdmin):
         for tt in timetables:
             schedule_items.append(f"{tt.get_day_of_week_display()}, {tt.start_time.strftime('%H:%M')}")
         
-        return format_html('<br>'.join(schedule_items))
+        if not schedule_items:
+            return "No schedule"
+        
+        joined_schedule = '<br>'.join(schedule_items)
+        if not joined_schedule or joined_schedule.strip() == '':
+            return "No schedule"
+        
+        # Use format_html with explicit format string
+        return format_html('{}', joined_schedule)
     
     get_class_schedule.short_description = 'Class Schedule'
 
